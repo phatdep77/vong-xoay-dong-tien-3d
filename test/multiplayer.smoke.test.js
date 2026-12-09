@@ -1,0 +1,244 @@
+import assert from 'assert';
+import { io as ioc } from 'socket.io-client';
+import { createAppServer } from '../server/index.js';
+import { PROFESSIONS, SMALL_DEALS_DECK } from '../shared/constants.js';
+import { checkImmediateRatRaceEscape, createPlayer, createGameState } from '../server/gameEngine.js';
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function emitAck(socket, event, payload = {}) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timeout waiting ack for ${event}`)), 5000);
+    socket.emit(event, payload, (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
+  });
+}
+
+function waitForEvent(socket, event, predicate = () => true, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      socket.off(event, onEv);
+      reject(new Error(`Timeout waiting for event ${event}`));
+    }, timeoutMs);
+    function onEv(data) {
+      if (predicate(data)) {
+        clearTimeout(timer);
+        socket.off(event, onEv);
+        resolve(data);
+      }
+    }
+    socket.on(event, onEv);
+  });
+}
+
+async function runTests() {
+  console.log('🧪 Starting VÒNG XOÁY ĐỒNG TIỀN 3D Multiplayer Smoke Tests...\n');
+
+  const srv = createAppServer({
+    npcDelayMs: 40,
+    npcAnimStepMs: 15,
+    disconnectedAutoMs: 60,
+    transferDurationMs: 400
+  });
+
+  await new Promise(resolve => srv.httpServer.listen(0, '127.0.0.1', resolve));
+  const port = srv.httpServer.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. HTTP Routes check
+    const rHome = await fetch(`${baseUrl}/`);
+    assert.strictEqual(rHome.status, 200, 'GET / should return 200');
+    const htmlHome = await rHome.text();
+    assert.ok(htmlHome.includes('VÒNG XOÁY ĐỒNG TIỀN 3D'), 'Home HTML title present');
+
+    const rOffline = await fetch(`${baseUrl}/offline`);
+    assert.strictEqual(rOffline.status, 200, 'GET /offline should return 200');
+    const htmlOffline = await rOffline.text();
+    assert.ok(htmlOffline.includes('3D v1.0'), 'Legacy offline HTML served');
+
+    const rShared = await fetch(`${baseUrl}/shared/constants.js`);
+    assert.strictEqual(rShared.status, 200, 'GET /shared/constants.js should return 200');
+
+    const rHealth = await fetch(`${baseUrl}/health`);
+    const healthJson = await rHealth.json();
+    assert.strictEqual(healthJson.ok, true, '/health ok: true');
+    console.log('✅ 1. HTTP static routes & /offline & /health verified.');
+
+    // 2. Connect Client A & B, Create Room, Join, Select Professions, Start Match
+    const clientA = ioc(baseUrl, { transports: ['websocket'] });
+    const clientB = ioc(baseUrl, { transports: ['websocket'] });
+    await Promise.all([
+      waitForEvent(clientA, 'connect'),
+      waitForEvent(clientB, 'connect')
+    ]);
+
+    const createRes = await emitAck(clientA, 'room:create', { playerName: 'Phát', profId: 'teacher' });
+    assert.strictEqual(createRes.ok, true);
+    assert.strictEqual(createRes.roomCode.length, 6);
+    const roomCode = createRes.roomCode;
+    const tokenA = createRes.playerToken;
+
+    const joinRes = await emitAck(clientB, 'room:join', { roomCode, playerName: 'Lan', profId: 'ceo' });
+    assert.strictEqual(joinRes.ok, true);
+    const tokenB = joinRes.playerToken;
+    const playerBId = joinRes.playerId;
+
+    const setRes = await emitAck(clientA, 'room:update_settings', {
+      blitzMode: false,
+      turnTimerSec: 45,
+      fillWithBots: true,
+      maxPlayers: 4,
+      allowCrossProfTransfer: true
+    });
+    assert.strictEqual(setRes.ok, true);
+
+    const pSyncA = waitForEvent(clientA, 'game:state_sync', d => d.game && d.game.players.length === 4);
+    const pSyncB = waitForEvent(clientB, 'game:state_sync', d => d.game && d.game.players.length === 4);
+    const startRes = await emitAck(clientA, 'room:start_game');
+    assert.strictEqual(startRes.ok, true);
+    const [syncA, syncB] = await Promise.all([pSyncA, pSyncB]);
+
+    assert.strictEqual(syncA.game.players[0].L, PROFESSIONS.teacher.L);
+    assert.strictEqual(syncB.game.players[1].L, PROFESSIONS.ceo.L);
+    assert.strictEqual(syncA.game.players[2].isHuman, false);
+    assert.strictEqual(syncA.game.players[3].isHuman, false);
+    console.log(`✅ 2. Room ${roomCode} created, joined, 2 humans + 2 Bot AI started.`);
+
+    // 3. Turn Authority + Roll Dice + Animation Sync
+    const outOfTurnRes = await emitAck(clientB, 'game:roll_dice');
+    assert.strictEqual(outOfTurnRes.ok, false, 'Out-of-turn roll must be rejected');
+
+    const pAnimA = waitForEvent(clientA, 'game:move_animation');
+    const pAnimB = waitForEvent(clientB, 'game:move_animation');
+    const rollRes = await emitAck(clientA, 'game:roll_dice');
+    assert.strictEqual(rollRes.ok, true);
+    const [animA, animB] = await Promise.all([pAnimA, pAnimB]);
+    assert.ok(animA.roll >= 1 && animA.roll <= 6);
+    assert.strictEqual(animA.roll, animB.roll);
+    console.log(`✅ 3. Authoritative roll (${animA.roll}) & animation broadcast verified.`);
+
+    // 4. Chat XSS Escaping & 3D Emoji Reaction
+    const pChatB = waitForEvent(clientB, 'chat:message', m => !m.system);
+    const chatRes = await emitAck(clientA, 'chat:send', { text: '<script>alert(1)</script> Chốt kèo!' });
+    assert.strictEqual(chatRes.ok, true);
+    const msgAtB = await pChatB;
+    assert.ok(!msgAtB.text.includes('<script>'), 'XSS script tags must be escaped');
+    assert.ok(msgAtB.text.includes('&lt;script&gt;'));
+
+    const pReactA = waitForEvent(clientA, 'chat:reaction');
+    const reactRes = await emitAck(clientB, 'chat:reaction', { emoji: '🚀' });
+    assert.strictEqual(reactRes.ok, true);
+    const reactAtA = await pReactA;
+    assert.strictEqual(reactAtA.emoji, '🚀');
+    assert.strictEqual(reactAtA.playerIndex, 1);
+    console.log('✅ 4. Chat XSS sanitization & 3D Emoji reactions verified.');
+
+    // 5. Deal Transfer (Brokerage) Flow
+    const room = srv.roomManager.rooms.get(roomCode);
+    const dealCard = SMALL_DEALS_DECK.find(c => c.id === 'sd_laundry_mini'); // cost 40tr, B=1.65
+    room.game.currentPlayerIndex = 0;
+    room.game.turnState = 'MODAL_OPEN';
+    room.game.pendingAction = {
+      type: 'DEAL',
+      playerId: createRes.playerId,
+      card: dealCard,
+      size: 'SMALL',
+      lots: 1
+    };
+    const cashABefore = room.game.players[0].cash;
+    const cashBBefore = room.game.players[1].cash;
+    room.game.players[1].cash = 100; // ensure enough cash without borrowing
+
+    const pTransferB = waitForEvent(clientB, 'game:state_sync', d => d.game.pendingAction?.type === 'DEAL_TRANSFER');
+    const offerRes = await emitAck(clientA, 'game:resolve_action', { decision: 'OFFER_TRANSFER', fee: 5 });
+    assert.strictEqual(offerRes.ok, true);
+    const transferSyncB = await pTransferB;
+    assert.strictEqual(transferSyncB.game.pendingAction.fee, 5);
+
+    const claimRes = await emitAck(clientB, 'game:deal_transfer_respond', { decision: 'CLAIM_CASH' });
+    assert.strictEqual(claimRes.ok, true);
+    assert.strictEqual(room.game.players[0].cash, +(cashABefore + 5).toFixed(1), 'Seller received +5 tr brokerage fee');
+    assert.strictEqual(room.game.players[1].cash, +(100 - 5 - dealCard.cost).toFixed(1), 'Buyer paid fee + card cost');
+    assert.ok(room.game.players[1].assets.some(a => a.id === 'sd_laundry_mini'), 'Buyer received asset');
+    assert.notStrictEqual(cashBBefore, room.game.players[1].cash);
+    console.log('✅ 5. Deal Transfer (Brokerage fee +5tr & atomic asset transfer) verified.');
+
+    // 6. Disconnect & Seamless Reconnect via playerToken
+    clientB.disconnect();
+    await sleep(80);
+    assert.strictEqual(room.seats[1].connected, false);
+
+    const clientB2 = ioc(baseUrl, { transports: ['websocket'] });
+    await waitForEvent(clientB2, 'connect');
+    const recRes = await emitAck(clientB2, 'room:reconnect', { roomCode, playerToken: tokenB });
+    assert.strictEqual(recRes.ok, true);
+    assert.strictEqual(recRes.playerId, playerBId);
+    assert.strictEqual(recRes.room.seats[1].connected, true);
+    assert.ok(recRes.game && recRes.game.players.length === 4);
+    console.log('✅ 6. Disconnect & playerToken Reconnection verified.');
+
+    // 7. Immediate 100% Rat Race Escape Verification
+    const escGame = createGameState([
+      { id: 'esc1', name: 'TestEscape', profId: 'teacher', isHuman: true },
+      { id: 'esc2', name: 'Bot', profId: 'office', isHuman: false }
+    ], { blitzMode: false });
+    const escPlayer = escGame.players[0];
+    escPlayer.assets.push({
+      uid: 'big_cf',
+      id: 'bd_worker_motel',
+      title: 'Dãy trọ test',
+      assetType: 'motel',
+      cost: 1000,
+      buyIndex: 100,
+      b_cf: 0,
+      r_cf: 15,
+      d_cf: 0
+    });
+    const promoted = checkImmediateRatRaceEscape(escGame, escPlayer);
+    assert.strictEqual(promoted, true);
+    assert.strictEqual(escPlayer.track, 'OUTER');
+    assert.ok(escPlayer.cash >= 100 * escPlayer.entryFastTrackP - 0.5);
+    console.log(`✅ 7. Immediate 100% Rat Race escape promoted to OUTER track (cash = ${escPlayer.cash} tr).`);
+
+    // 8. AFK Turn Timer Auto-Play Verification (isolated fast-timer server)
+    const timerSrv = createAppServer({
+      npcDelayMs: 30,
+      npcAnimStepMs: 10,
+      disconnectedAutoMs: 40,
+      turnTimerOverrideMs: 160
+    });
+    await new Promise(resolve => timerSrv.httpServer.listen(0, '127.0.0.1', resolve));
+    const tUrl = `http://127.0.0.1:${timerSrv.httpServer.address().port}`;
+    const tCliA = ioc(tUrl, { transports: ['websocket'] });
+    const tCliB = ioc(tUrl, { transports: ['websocket'] });
+    await Promise.all([waitForEvent(tCliA, 'connect'), waitForEvent(tCliB, 'connect')]);
+
+    const tRoom = await emitAck(tCliA, 'room:create', { playerName: 'AFK_A', profId: 'office' });
+    await emitAck(tCliB, 'room:join', { roomCode: tRoom.roomCode, playerName: 'Wait_B', profId: 'teacher' });
+    await emitAck(tCliA, 'room:update_settings', { fillWithBots: false, maxPlayers: 2 });
+
+    const pAutoAnim = waitForEvent(tCliB, 'game:move_animation', () => true, 3000);
+    await emitAck(tCliA, 'room:start_game');
+    const autoAnim = await pAutoAnim;
+    assert.strictEqual(autoAnim.playerId, tRoom.playerId);
+    console.log(`✅ 8. AFK Turn Timer auto-rolled for idle player (${autoAnim.roll} steps).`);
+
+    tCliA.disconnect();
+    tCliB.disconnect();
+    clientA.disconnect();
+    clientB2.disconnect();
+    await timerSrv.close();
+
+    console.log('\n🎉 ALL 8 MULTIPLAYER SMOKE TEST SUITES PASSED!');
+  } finally {
+    await srv.close();
+  }
+}
+
+runTests().catch((err) => {
+  console.error('❌ Smoke test failed:', err);
+  process.exit(1);
+});

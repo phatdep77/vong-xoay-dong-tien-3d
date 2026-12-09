@@ -1,0 +1,451 @@
+import {
+  init3DScene,
+  sync3DTokens,
+  playStepPathAnimation,
+  spawn3DEmojiReaction,
+  setCameraMode,
+  toggleUltraHD
+} from './board3d.js';
+import { playTone, toggleAudio, playDealOfferSound, playChatPing, playVictoryFanfare } from './audio.js';
+import { renderLobbyAndWaitingRoom, showLobbyError, updateLobbyConnectionStatus } from './lobby.js';
+import {
+  syncActionModal,
+  updateTransferCountdownBar,
+  openNewbieTutorialModal,
+  openRulesModal,
+  openMonteCarloModal,
+  isModalOpen
+} from './modals.js';
+import {
+  syncHudAndSidebarPositions,
+  toggleTopHud,
+  toggleLeftSidebar,
+  toggleRightSidebar,
+  toggleRightPanelWidth,
+  toggleDiceDock,
+  toggleSectionBody,
+  switchRightTab,
+  updateAllUI,
+  updateTurnTimerUI,
+  showGameToast,
+  initChatUI,
+  appendChatMessage,
+  renderChatHistory
+} from './ui.js';
+
+const STORAGE_SESS_KEY = 'vxdt_online_session_v1';
+
+const urlParams = new URLSearchParams(window.location.search);
+const prefillRoom = (urlParams.get('room') || '').trim().toUpperCase().slice(0, 6);
+
+const state = {
+  connected: false,
+  room: null,
+  game: null,
+  myPlayerId: null,
+  playerToken: null,
+  turnDeadlineAt: null,
+  isAnimatingMove: false,
+  gameSpeed: 1,
+  prefillRoomCode: prefillRoom,
+  preferredProf: 'office'
+};
+
+function getSavedSession() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SESS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.roomCode && parsed.playerToken) return parsed;
+  } catch (e) {}
+  return null;
+}
+
+function saveSession(roomCode, playerId, playerToken) {
+  try {
+    localStorage.setItem(STORAGE_SESS_KEY, JSON.stringify({ roomCode, playerId, playerToken }));
+  } catch (e) {}
+}
+
+function clearSavedSession() {
+  try {
+    localStorage.removeItem(STORAGE_SESS_KEY);
+  } catch (e) {}
+}
+
+function getStepDelay(spd) {
+  if (spd >= 8) return 20;
+  if (spd === 4) return 65;
+  if (spd === 2) return 130;
+  return 235;
+}
+
+function setGameSpeed(spd) {
+  state.gameSpeed = spd;
+  [1, 2, 4, 8].forEach(k => {
+    const btn = document.getElementById('spd-' + k);
+    if (!btn) return;
+    btn.className = k === spd
+      ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-slate-950 transition shadow'
+      : 'px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white transition';
+  });
+}
+
+const socket = window.io();
+
+const handlers = {
+  getSavedSession,
+  clearSavedSession,
+
+  createRoom: ({ playerName, profId }) => {
+    if (!socket.connected) {
+      return showLobbyError('Đang kết nối tới server, vui lòng đợi vài giây cho đèn chuyển xanh rồi bấm lại nhé!');
+    }
+    state.preferredProf = profId;
+    socket.emit('room:create', { playerName, profId }, (res) => {
+      if (!res?.ok) return showLobbyError(res?.error || 'Không tạo được phòng.');
+      state.myPlayerId = res.playerId;
+      state.playerToken = res.playerToken;
+      state.room = res.room;
+      saveSession(res.roomCode, res.playerId, res.playerToken);
+      renderEverything();
+    });
+  },
+
+  joinRoom: ({ roomCode, playerName, profId }) => {
+    if (!socket.connected) {
+      return showLobbyError('Đang kết nối tới server, vui lòng đợi vài giây cho đèn chuyển xanh rồi bấm lại nhé!');
+    }
+    state.preferredProf = profId;
+    socket.emit('room:join', { roomCode, playerName, profId }, (res) => {
+      if (!res?.ok) return showLobbyError(res?.error || 'Không vào được phòng.');
+      state.myPlayerId = res.playerId;
+      state.playerToken = res.playerToken;
+      state.room = res.room;
+      saveSession(res.roomCode, res.playerId, res.playerToken);
+      renderEverything();
+    });
+  },
+
+  reconnectSaved: () => {
+    if (!socket.connected) {
+      return showLobbyError('Đang kết nối tới server, vui lòng đợi vài giây cho đèn chuyển xanh rồi bấm lại nhé!');
+    }
+    const sess = getSavedSession();
+    if (!sess) return;
+    socket.emit('room:reconnect', { roomCode: sess.roomCode, playerToken: sess.playerToken }, (res) => {
+      if (!res?.ok) {
+        clearSavedSession();
+        showLobbyError(res?.error || 'Phiên cũ đã hết hạn.');
+        renderEverything();
+        return;
+      }
+      state.myPlayerId = res.playerId;
+      state.playerToken = res.playerToken;
+      state.room = res.room;
+      state.game = res.game;
+      state.turnDeadlineAt = res.room?.turnDeadlineAt || null;
+      renderChatHistory(res.room?.chat || []);
+      renderEverything();
+      showGameToast(`🔄 Đã kết nối lại phòng ${res.roomCode}!`, 'emerald');
+    });
+  },
+
+  updateSettings: (settings) => {
+    socket.emit('room:update_settings', settings);
+  },
+
+  selectProf: (profId) => {
+    socket.emit('room:select_prof', { profId });
+  },
+
+  toggleReady: () => {
+    socket.emit('room:toggle_ready', {});
+  },
+
+  startGame: () => {
+    socket.emit('room:start_game', {});
+  },
+
+  rematch: () => {
+    socket.emit('game:rematch', {});
+  },
+
+  leaveRoom: () => {
+    socket.emit('room:leave', {}, () => {
+      clearSavedSession();
+      state.room = null;
+      state.game = null;
+      state.myPlayerId = null;
+      state.playerToken = null;
+      state.turnDeadlineAt = null;
+      renderEverything();
+    });
+  },
+
+  rollDice: () => {
+    socket.emit('game:roll_dice', {});
+  },
+
+  resolveAction: (payload) => {
+    socket.emit('game:resolve_action', payload);
+  },
+
+  respondDealTransfer: (payload) => {
+    socket.emit('game:deal_transfer_respond', payload);
+  },
+
+  toggleSideHustle: () => {
+    socket.emit('game:toggle_side_hustle', {});
+  },
+
+  tradeGold: (action, chiCount) => {
+    socket.emit('game:trade_gold', { action, chiCount });
+  },
+
+  tradeStock: (action) => {
+    socket.emit('game:trade_stock', { action });
+  },
+
+  adjustSavings: (action, amount) => {
+    socket.emit('game:adjust_savings', { action, amount });
+  },
+
+  borrowLoan: (amount) => {
+    socket.emit('game:borrow_loan', { amount });
+  },
+
+  repayLoan: (amount) => {
+    socket.emit('game:repay_loan', { amount });
+  },
+
+  payoffDebt: (debtId, partialAmount) => {
+    socket.emit('game:payoff_debt', { debtId, partialAmount });
+  },
+
+  sellAsset: (uid) => {
+    socket.emit('game:sell_asset', { uid });
+  },
+
+  voluntaryBankruptcy: () => {
+    socket.emit('game:voluntary_bankruptcy', {});
+  },
+
+  sendChat: (text) => {
+    socket.emit('chat:send', { text });
+  },
+
+  sendReaction: (emoji) => {
+    socket.emit('chat:reaction', { emoji });
+  }
+};
+
+function renderEverything() {
+  renderLobbyAndWaitingRoom(state, handlers);
+  if (state.game && state.room && state.room.status !== 'LOBBY') {
+    if (!state.isAnimatingMove) {
+      sync3DTokens(state.game.players, state.game.currentPlayerIndex, state.myPlayerId);
+    }
+    updateAllUI(state, handlers);
+    syncActionModal(state, handlers);
+  }
+}
+
+// Socket listeners
+socket.on('connect', () => {
+  state.connected = true;
+  updateLobbyConnectionStatus(true);
+  if (state.room && state.playerToken) {
+    socket.emit('room:reconnect', { roomCode: state.room.code, playerToken: state.playerToken }, (res) => {
+      if (res?.ok) {
+        state.room = res.room;
+        state.game = res.game;
+        state.turnDeadlineAt = res.room?.turnDeadlineAt || null;
+        renderEverything();
+      }
+    });
+  } else if (state.game) {
+    updateAllUI(state, handlers);
+  }
+});
+
+socket.on('disconnect', () => {
+  state.connected = false;
+  updateLobbyConnectionStatus(false);
+  if (state.game) updateAllUI(state, handlers);
+});
+
+socket.on('room:state', (room) => {
+  const wasLobby = state.room?.status === 'LOBBY';
+  state.room = room;
+  if (room.turnDeadlineAt !== undefined) state.turnDeadlineAt = room.turnDeadlineAt;
+  if (wasLobby && room.status === 'PLAYING') {
+    renderChatHistory(room.chat || []);
+  }
+  renderEverything();
+});
+
+socket.on('game:state_sync', ({ game, turnDeadlineAt }) => {
+  const prevPaType = state.game?.pendingAction?.type;
+  state.game = game;
+  if (turnDeadlineAt !== undefined) state.turnDeadlineAt = turnDeadlineAt;
+  if (game?.pendingAction?.type === 'DEAL_TRANSFER' && prevPaType !== 'DEAL_TRANSFER') {
+    playDealOfferSound();
+  }
+  renderEverything();
+});
+
+socket.on('game:move_animation', (anim) => {
+  if (!state.game) return;
+  state.isAnimatingMove = true;
+  const diceBox = document.getElementById('dice-box');
+  const diceBoxMin = document.getElementById('dice-box-min');
+  const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+
+  if (state.gameSpeed < 8) {
+    diceBox?.classList.add('dice-rolling');
+    diceBoxMin?.classList.add('dice-rolling');
+    let ticks = 0;
+    const t = setInterval(() => {
+      ticks++;
+      const f = diceFaces[Math.floor(Math.random() * 6)];
+      if (diceBox) diceBox.textContent = f;
+      if (diceBoxMin) diceBoxMin.textContent = f;
+      if (ticks >= 4) {
+        clearInterval(t);
+        diceBox?.classList.remove('dice-rolling');
+        diceBoxMin?.classList.remove('dice-rolling');
+        if (diceBox) diceBox.textContent = anim.roll;
+        if (diceBoxMin) diceBoxMin.textContent = anim.roll;
+      }
+    }, 35);
+  } else {
+    if (diceBox) diceBox.textContent = anim.roll;
+    if (diceBoxMin) diceBoxMin.textContent = anim.roll;
+  }
+
+  playTone(620, 0.14, 'triangle');
+  playStepPathAnimation(anim, getStepDelay(state.gameSpeed), () => {
+    state.isAnimatingMove = false;
+    renderEverything();
+  });
+});
+
+socket.on('game:timer_sync', ({ deadlineAt }) => {
+  state.turnDeadlineAt = deadlineAt;
+  updateTurnTimerUI(state);
+  if (state.game?.pendingAction?.type === 'DEAL_TRANSFER') {
+    updateTransferCountdownBar(deadlineAt);
+  }
+});
+
+socket.on('game:banner', (banner) => {
+  if (!banner) return;
+  if (banner.kind === 'VICTORY') {
+    playVictoryFanfare();
+    if (typeof window.confetti === 'function') {
+      window.confetti({ particleCount: 140, spread: 95, origin: { y: 0.5 } });
+    }
+  }
+  showGameToast(`${banner.title} — ${banner.desc}`, banner.kind === 'VICTORY' ? 'amber' : 'indigo');
+});
+
+socket.on('game:fast_track_escape', (ev) => {
+  playTone(880, 0.22, 'triangle');
+  if (ev.playerId === state.myPlayerId && typeof window.confetti === 'function') {
+    window.confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 } });
+  }
+  showGameToast(`🚀 ${ev.playerName} đã chạm 100% và bay lên Đường Cao Tốc Tự Do!`, 'emerald');
+});
+
+socket.on('chat:message', (msg) => {
+  appendChatMessage(msg);
+  if (!msg.system && msg.senderId !== state.myPlayerId) playChatPing();
+});
+
+socket.on('chat:reaction', (rx) => {
+  spawn3DEmojiReaction(rx.playerIndex, rx.emoji);
+  playTone(780, 0.08, 'sine', 0.06);
+});
+
+socket.on('error:toast', (msg) => {
+  showGameToast(`⚠️ ${msg}`, 'rose');
+});
+
+// Local countdown ticker every second
+setInterval(() => {
+  if (state.game && state.turnDeadlineAt) {
+    updateTurnTimerUI(state);
+    if (state.game.pendingAction?.type === 'DEAL_TRANSFER') {
+      updateTransferCountdownBar(state.turnDeadlineAt);
+    }
+  }
+}, 500);
+
+// Bind static HUD controls on boot
+window.addEventListener('load', () => {
+  init3DScene();
+  setGameSpeed(1);
+  initChatUI(handlers);
+
+  document.getElementById('btn-newbie-guide')?.addEventListener('click', openNewbieTutorialModal);
+  document.getElementById('btn-gdd-rules')?.addEventListener('click', openRulesModal);
+  document.getElementById('btn-sim-1000')?.addEventListener('click', openMonteCarloModal);
+  document.getElementById('btn-hd-toggle')?.addEventListener('click', () => {
+    const on = toggleUltraHD();
+    const btn = document.getElementById('btn-hd-toggle');
+    if (btn) btn.textContent = on ? '✨ 3D: Ultra HD' : '🖥️ 3D: Chuẩn';
+  });
+  document.getElementById('btn-audio-toggle')?.addEventListener('click', () => {
+    const on = toggleAudio();
+    const btn = document.getElementById('btn-audio-toggle');
+    if (btn) btn.textContent = on ? '🔊' : '🔇';
+  });
+  document.getElementById('btn-collapse-top-hud')?.addEventListener('click', toggleTopHud);
+  document.getElementById('btn-expand-top-hud')?.addEventListener('click', toggleTopHud);
+  document.getElementById('btn-collapse-left')?.addEventListener('click', toggleLeftSidebar);
+  document.getElementById('btn-reopen-left')?.addEventListener('click', toggleLeftSidebar);
+  document.getElementById('btn-collapse-right')?.addEventListener('click', toggleRightSidebar);
+  document.getElementById('btn-reopen-right')?.addEventListener('click', toggleRightSidebar);
+  document.getElementById('btn-expand-right')?.addEventListener('click', toggleRightPanelWidth);
+  document.getElementById('btn-collapse-dice')?.addEventListener('click', toggleDiceDock);
+  document.getElementById('btn-expand-dice')?.addEventListener('click', toggleDiceDock);
+  document.getElementById('btn-leave-game')?.addEventListener('click', handlers.leaveRoom);
+
+  document.getElementById('btn-toggle-standings-body')?.addEventListener('click', (e) => toggleSectionBody('players-list', e.currentTarget));
+  document.getElementById('btn-toggle-tile-body')?.addEventListener('click', (e) => toggleSectionBody('cur-tile-body', e.currentTarget));
+  document.getElementById('btn-toggle-log-body')?.addEventListener('click', (e) => toggleSectionBody('game-log', e.currentTarget));
+
+  document.getElementById('tab-btn-ledger')?.addEventListener('click', () => switchRightTab('ledger', state, handlers));
+  document.getElementById('tab-btn-assets')?.addEventListener('click', () => switchRightTab('assets', state, handlers));
+  document.getElementById('tab-btn-market')?.addEventListener('click', () => switchRightTab('market', state, handlers));
+
+  document.getElementById('btn-roll-dice')?.addEventListener('click', handlers.rollDice);
+  document.getElementById('btn-roll-dice-min')?.addEventListener('click', handlers.rollDice);
+  document.getElementById('btn-side-hustle-quick')?.addEventListener('click', handlers.toggleSideHustle);
+
+  [1, 2, 4, 8].forEach(k => {
+    document.getElementById('spd-' + k)?.addEventListener('click', () => setGameSpeed(k));
+  });
+  ['iso', 'follow', 'top'].forEach(mode => {
+    document.getElementById('cam-' + mode)?.addEventListener('click', () => setCameraMode(mode));
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.code === 'Space' && state.game && state.room?.status === 'PLAYING' && !isModalOpen()) {
+      e.preventDefault();
+      handlers.rollDice();
+    }
+  });
+
+  syncHudAndSidebarPositions();
+  window.addEventListener('resize', syncHudAndSidebarPositions);
+  if (typeof ResizeObserver !== 'undefined') {
+    const hdr = document.getElementById('top-hud-header');
+    if (hdr) new ResizeObserver(() => syncHudAndSidebarPositions()).observe(hdr);
+  }
+
+  renderEverything();
+});
