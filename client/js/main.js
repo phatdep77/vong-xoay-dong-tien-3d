@@ -6,7 +6,8 @@ import {
   setCameraMode,
   cycleCameraMode,
   toggleUltraHD,
-  setGraphicsPreset
+  setGraphicsPreset,
+  setPerfCallback
 } from './board3d.js';
 import { playTone, toggleAudio, playDealOfferSound, playChatPing, playVictoryFanfare } from './audio.js';
 import { renderLobbyAndWaitingRoom, showLobbyError, updateLobbyConnectionStatus } from './lobby.js';
@@ -44,12 +45,29 @@ import {
 } from './ui.js';
 
 const STORAGE_SESS_KEY = 'vxdt_online_session_v1';
+const STORAGE_FPS_KEY = 'vxdt_show_fps';
 
 const urlParams = new URLSearchParams(window.location.search);
 const prefillRoom = (urlParams.get('room') || '').trim().toUpperCase().slice(0, 6);
 const forceMobileParam = urlParams.get('mobile') === '1' || urlParams.get('embed') === 'phone';
 if (forceMobileParam) {
   window.__VXDT_FORCE_MOBILE__ = true;
+}
+
+let showFpsBadge = urlParams.get('fps') === '1' || (() => {
+  try { return localStorage.getItem(STORAGE_FPS_KEY) === '1'; } catch (e) { return false; }
+})();
+
+function syncFpsButtonUI() {
+  const btn = document.getElementById('m-toggle-fps-btn');
+  if (btn) {
+    btn.textContent = showFpsBadge ? '📈 Hiện FPS: BẬT' : '📈 Hiện FPS: TẮT';
+    btn.className = showFpsBadge
+      ? 'px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-extrabold'
+      : 'px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-bold';
+  }
+  const badge = document.getElementById('hud-fps-badge');
+  if (badge && !showFpsBadge) badge.classList.add('hidden');
 }
 
 function clampSafeInset(val) {
@@ -538,6 +556,28 @@ window.addEventListener('load', () => {
   setGameSpeed(1);
   initChatUI(handlers);
   initMobileSheets();
+  syncFpsButtonUI();
+
+  setPerfCallback(({ fps, frameMs, drawCalls, preset }) => {
+    const badge = document.getElementById('hud-fps-badge');
+    if (badge) {
+      if (showFpsBadge) {
+        badge.classList.remove('hidden');
+        badge.textContent = `${fps} FPS • ${frameMs}ms`;
+        const tone = fps >= 55
+          ? 'text-emerald-300 border-emerald-500/40'
+          : fps >= 35
+            ? 'text-amber-300 border-amber-500/40'
+            : 'text-rose-300 border-rose-500/40';
+        badge.className = `fixed left-2.5 z-20 pointer-events-none px-2 py-0.5 rounded-lg border text-[10px] font-bold ${tone}`;
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'vxdt:perf', fps, frameMs, drawCalls, preset }, window.location.origin);
+    }
+  });
 
   // Desktop HUD buttons
   document.getElementById('btn-newbie-guide')?.addEventListener('click', openNewbieTutorialModal);
@@ -626,6 +666,11 @@ window.addEventListener('load', () => {
   document.getElementById('m-side-hustle-btn')?.addEventListener('click', handlers.toggleSideHustle);
   document.getElementById('m-menu-audio-btn')?.addEventListener('click', () => {
     syncAudioButtons(toggleAudio());
+  });
+  document.getElementById('m-toggle-fps-btn')?.addEventListener('click', () => {
+    showFpsBadge = !showFpsBadge;
+    try { localStorage.setItem(STORAGE_FPS_KEY, showFpsBadge ? '1' : '0'); } catch (e) {}
+    syncFpsButtonUI();
   });
   document.getElementById('m-menu-guide-btn')?.addEventListener('click', () => {
     closeMobileSheet();

@@ -32,10 +32,8 @@
       color: #f8fafc;
     }
     .glass-card {
-      background: rgba(15, 23, 42, 0.85);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.13);
     }
     .gold-gradient {
       background: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
@@ -45,16 +43,18 @@
       padding: 13px;
       background: linear-gradient(145deg, #475569 0%, #1e293b 28%, #0f172a 70%, #334155 100%);
       box-shadow:
-        0 32px 70px -12px rgba(0, 0, 0, 0.82),
-        0 0 0 1px rgba(255, 255, 255, 0.16),
-        inset 0 0 0 2px rgba(15, 23, 42, 0.9);
+        0 18px 38px rgba(0, 0, 0, 0.68),
+        0 0 0 1px rgba(255, 255, 255, 0.16);
       transform-origin: center center;
+      will-change: transform;
       transition: transform 0.22s ease, border-radius 0.25s ease;
     }
     .phone-screen {
       position: relative;
       background: #0b1120;
       overflow: hidden;
+      contain: layout style paint;
+      transform: translateZ(0);
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
       transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease;
     }
@@ -103,11 +103,15 @@
         <div class="space-y-1.5">
           <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">3. Cấu hình phần cứng / GPU</div>
           <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" data-gpu-btn="eco" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">🔋 Tiết kiệm</button>
-            <button type="button" data-gpu-btn="mobile" class="py-2 px-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold shadow transition">📱 Chuẩn</button>
-            <button type="button" data-gpu-btn="ultra" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">✨ Ultra HD</button>
+            <button type="button" data-gpu-btn="eco" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">🚀 Siêu mượt</button>
+            <button type="button" data-gpu-btn="mobile" class="py-2 px-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold shadow transition">📱 Cân bằng</button>
+            <button type="button" data-gpu-btn="ultra" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">✨ Sắc nét</button>
           </div>
           <div id="gpu-spec-note" class="text-[11px] text-amber-300/90 font-medium bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5"></div>
+          <div class="rounded-xl bg-slate-950/90 border border-slate-800 px-2.5 py-1.5 space-y-0.5">
+            <div id="perf-live-badge" class="text-[11px] font-extrabold text-slate-300 font-mono">⚡ Đang đo FPS 3D...</div>
+            <div class="text-[10px] text-slate-400">FPS tối đa bám theo tần số quét thật của màn hình (60 Hz / 120 Hz).</div>
+          </div>
         </div>
       </div>
 
@@ -237,9 +241,9 @@
       };
 
       var GPU_NOTES = {
-        eco: '🔋 Tiết kiệm: Texture 256px • DPR 1x • Tắt bóng (~20 MB VRAM)',
-        mobile: '📱 Chuẩn Mobile: Texture 512px • DPR ≤1.5x • Bóng 1K (~80 MB VRAM)',
-        ultra: '✨ Ultra HD 2K: Texture 1024px • DPR 2–3x • Bóng 2K (~320 MB VRAM)'
+        eco: '🚀 Siêu mượt: Atlas 1K • DPR 1x • Tắt bóng & khử răng cưa (~5 MB VRAM)',
+        mobile: '📱 Cân bằng: Atlas 2K • DPR ≤1.25x • 0 bóng đổ (~21 MB VRAM)',
+        ultra: '✨ Sắc nét: Atlas 4K • DPR ≤2x • Bóng đổ nhẹ (~85 MB VRAM)'
       };
 
       var params = new URLSearchParams(window.location.search);
@@ -464,6 +468,19 @@
           document.body.removeChild(ta);
         }
       };
+
+      window.addEventListener('message', function (e) {
+        if (e.origin !== window.location.origin) return;
+        var msg = e.data;
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'vxdt:perf') {
+          var badge = document.getElementById('perf-live-badge');
+          if (!badge) return;
+          var colorCls = msg.fps >= 55 ? 'text-emerald-400' : (msg.fps >= 35 ? 'text-amber-300' : 'text-rose-400');
+          badge.className = 'text-[11px] font-extrabold font-mono ' + colorCls;
+          badge.textContent = '⚡ ' + msg.fps + ' FPS • ' + msg.frameMs + ' ms • ' + msg.drawCalls + ' draw calls';
+        }
+      });
 
       iframeEl.addEventListener('load', function () {
         syncIframeSafeAreaAndGpu();

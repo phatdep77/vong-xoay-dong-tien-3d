@@ -34,10 +34,8 @@ input, textarea, select { user-select: text; }
 ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
 
 .glass-panel {
-  background: rgba(15, 23, 42, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .gold-gradient {
@@ -52,9 +50,9 @@ input, textarea, select { user-select: text; }
   text-shadow: 0 1px 3px rgba(0,0,0,0.8);
 }
 
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 15px rgba(245, 158, 11, 0.5); }
-  50% { box-shadow: 0 0 28px rgba(245, 158, 11, 0.9); }
+@keyframes pulseRing {
+  0%, 100% { transform: scale(1); opacity: 0.55; }
+  50% { transform: scale(1.06); opacity: 0; }
 }
 
 @keyframes diceTumble {
@@ -72,7 +70,27 @@ input, textarea, select { user-select: text; }
   100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
 }
 
-.dice-glow { animation: pulseGlow 2s infinite; }
+.dice-glow {
+  position: relative;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.38);
+}
+
+.dice-glow::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 2px solid rgba(251, 191, 36, 0.72);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: pulseRing 2s ease-in-out infinite;
+}
+
+.dice-glow:disabled::after {
+  display: none;
+  animation: none;
+}
+
 .dice-rolling { animation: diceTumble 0.18s ease-in-out infinite; }
 .banner-toast { animation: floatToast 4.2s ease forwards; }
 
@@ -81,8 +99,25 @@ input, textarea, select { user-select: text; }
 }
 
 #canvas-container canvas {
-  image-rendering: high-quality;
   touch-action: none;
+}
+
+#top-hud-header,
+#mobile-top-hud,
+#mobile-bottom-bar {
+  contain: layout style;
+}
+
+#hud-fps-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  background: rgba(2, 6, 23, 0.82);
+  bottom: 52px;
+}
+
+body.mobile-ui #hud-fps-badge {
+  bottom: auto;
+  top: calc(108px + var(--safe-top));
+  left: calc(8px + var(--safe-left));
 }
 
 /* Desktop vs Mobile visibility switches */
@@ -241,8 +276,6 @@ body.mobile-ui #mobile-menu-sheet > * {
 
 body.mobile-ui #left-sidebar-panel {
   background: rgba(15, 23, 42, 0.96);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid rgba(251, 191, 36, 0.3);
   padding: 0 12px calc(12px + var(--safe-bottom));
   overflow-y: auto;
@@ -319,6 +352,10 @@ body.mobile-ui .m-nav-btn.m-nav-active {
   }
 
   body.mobile-ui #banner-toast-container .banner-toast {
+    top: calc(56px + var(--safe-top));
+  }
+
+  body.mobile-ui #hud-fps-badge {
     top: calc(56px + var(--safe-top));
   }
 

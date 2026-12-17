@@ -24,6 +24,8 @@ let diceDockCollapsed = false;
 let activeRightTab = 'ledger';
 let chatOpen = false;
 let activeMobileSheet = null;
+let lastPlayersSig = '';
+let lastLogsSig = '';
 
 export function isMobileLayout() {
   return !!(window.__VXDT_FORCE_MOBILE__ || window.innerWidth < 1024);
@@ -612,6 +614,13 @@ function renderPlayersList(state) {
   const game = state.game;
   if (!container || !game) return;
 
+  const sig = `${game.currentPlayerIndex}|` + game.players.map(pl => {
+    const f = pl.fin || computeFinancials(pl, game);
+    return `${pl.id},${pl.cash.toFixed(1)},${pl.track},${pl.connected},${pl.isHuman},${f.escapeRatio},${f.CF.toFixed(1)},${f.netWorth}`;
+  }).join(';');
+  if (sig === lastPlayersSig) return;
+  lastPlayersSig = sig;
+
   container.innerHTML = game.players.map((pl, idx) => {
     const f = pl.fin || computeFinancials(pl, game);
     const isActive = idx === game.currentPlayerIndex;
@@ -649,6 +658,9 @@ function renderPlayersList(state) {
 function renderLogs(logs) {
   const box = document.getElementById('game-log');
   if (!box || !logs) return;
+  const sig = `${logs.length}|${logs[0]?.text || ''}|${logs[logs.length - 1]?.text || ''}`;
+  if (sig === lastLogsSig) return;
+  lastLogsSig = sig;
   box.innerHTML = logs.map(l => `
     <div class="p-2 rounded-xl border ${l.cls || 'text-slate-300 border-slate-700/60 bg-slate-800/50'} leading-snug">${l.text}</div>
   `).join('');
@@ -663,7 +675,7 @@ export function renderRightPanel(state, handlers) {
   const isMyTurn = activeP && activeP.id === p.id;
 
   const ledgerBox = document.getElementById('tab-content-ledger');
-  if (ledgerBox) {
+  if (activeRightTab === 'ledger' && ledgerBox) {
     ledgerBox.innerHTML = `
       <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-1.5">
         <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
@@ -721,7 +733,7 @@ export function renderRightPanel(state, handlers) {
   }
 
   const assetsBox = document.getElementById('tab-content-assets');
-  if (assetsBox) {
+  if (activeRightTab === 'assets' && assetsBox) {
     const assetsListHtml = p.assets.length === 0
       ? `<div class="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-slate-400 italic">Chưa có bất động sản, cổ phiếu hay cơ sở kinh doanh nào.</div>`
       : p.assets.map(a => {
@@ -803,7 +815,7 @@ export function renderRightPanel(state, handlers) {
   }
 
   const marketBox = document.getElementById('tab-content-market');
-  if (marketBox) {
+  if (activeRightTab === 'market' && marketBox) {
     const curPosTile = INNER_TRACK_TILES[p.pos];
     const atGoldShop = (p.track === 'INNER' && curPosTile.type === 'GOLD_SHOP');
     const atStockApp = (p.track === 'INNER' && curPosTile.type === 'STOCK_APP');
