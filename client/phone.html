@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <title>VÒNG XOÁY ĐỒNG TIỀN 3D — Phiên Bản Smartphone</title>
+  <script>
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (isCoarse && window.innerWidth < 640 && !params.has('force')) {
+          var room = params.get('room');
+          window.location.replace('/?mobile=1' + (room ? '&room=' + encodeURIComponent(room) : ''));
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif; box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(245, 158, 11, 0.14), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(14, 165, 233, 0.14), transparent 45%),
+        #070c18;
+      color: #f8fafc;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+    }
+    .gold-gradient {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
+    }
+    .phone-chassis {
+      position: relative;
+      padding: 13px;
+      background: linear-gradient(145deg, #475569 0%, #1e293b 28%, #0f172a 70%, #334155 100%);
+      box-shadow:
+        0 32px 70px -12px rgba(0, 0, 0, 0.82),
+        0 0 0 1px rgba(255, 255, 255, 0.16),
+        inset 0 0 0 2px rgba(15, 23, 42, 0.9);
+      transform-origin: center center;
+      transition: transform 0.22s ease, border-radius 0.25s ease;
+    }
+    .phone-screen {
+      position: relative;
+      background: #0b1120;
+      overflow: hidden;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease;
+    }
+    .hw-btn {
+      position: absolute;
+      background: linear-gradient(180deg, #64748b, #334155);
+      pointer-events: none;
+    }
+    #phone-stage {
+      min-height: 360px;
+    }
+  </style>
+</head>
+<body class="p-3 lg:p-4 flex items-center justify-center min-h-screen lg:h-screen lg:overflow-hidden">
+  <div class="w-full max-w-[1360px] lg:h-full flex flex-col lg:flex-row items-stretch gap-3 lg:gap-4">
+
+    <!-- Control Sidebar -->
+    <aside class="w-full lg:w-[350px] shrink-0 glass-card rounded-3xl p-4 flex flex-col gap-3 shadow-2xl lg:max-h-full lg:overflow-y-auto">
+      <div class="flex items-center gap-3 pb-3 border-b border-slate-800">
+        <div class="w-11 h-11 rounded-2xl gold-gradient flex items-center justify-center font-black text-slate-950 text-2xl shadow-lg shrink-0">₫</div>
+        <div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold text-amber-400 tracking-tight">VÒNG XOÁY ĐỒNG TIỀN 3D</h1>
+            <span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40 text-[10px] font-extrabold">SMARTPHONE</span>
+          </div>
+          <p class="text-[11px] text-slate-300 mt-0.5">Chơi trực tiếp trên mô hình & cấu hình điện thoại cho người Việt</p>
+        </div>
+      </div>
+
+      <!-- Select Phone Model -->
+      <div class="space-y-2">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">1. Chọn dòng máy Smartphone</div>
+        <div id="model-list" class="grid grid-cols-2 lg:grid-cols-1 gap-2"></div>
+      </div>
+
+      <!-- Orientation + GPU Hardware Preset -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">2. Hướng màn hình</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-orient-portrait" type="button" class="py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs shadow transition">📱 Màn hình Dọc</button>
+            <button id="btn-orient-landscape" type="button" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition">📺 Xoay Ngang</button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">3. Cấu hình phần cứng / GPU</div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" data-gpu-btn="eco" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">🔋 Tiết kiệm</button>
+            <button type="button" data-gpu-btn="mobile" class="py-2 px-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold shadow transition">📱 Chuẩn</button>
+            <button type="button" data-gpu-btn="ultra" class="py-2 px-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-bold transition">✨ Ultra HD</button>
+          </div>
+          <div id="gpu-spec-note" class="text-[11px] text-amber-300/90 font-medium bg-slate-900/90 border border-slate-800 rounded-xl px-2.5 py-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="space-y-2 pt-2 border-t border-slate-800">
+        <div class="grid grid-cols-2 gap-2">
+          <a id="btn-open-fullscreen" href="/" class="py-2.5 px-3 rounded-xl gold-gradient hover:brightness-110 text-slate-950 font-extrabold text-xs text-center shadow transition">
+            ⛶ Mở Toàn Màn Hình
+          </a>
+          <button id="btn-copy-mobile-link" type="button" class="py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-extrabold text-xs transition">
+            🔗 Copy Link Gửi Máy
+          </button>
+        </div>
+        <button id="btn-reload-phone" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs transition">
+          🔄 Tải lại máy ảo
+        </button>
+        <div id="phone-copy-feedback" class="text-[11px] text-emerald-400 font-bold text-center h-4"></div>
+      </div>
+
+      <!-- Tips -->
+      <div class="mt-auto p-3 rounded-2xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 space-y-1 leading-relaxed">
+        <div class="font-extrabold text-amber-300">💡 Mẹo dùng trên điện thoại thật:</div>
+        <div>• <strong>1 ngón tay:</strong> kéo xoay bàn cờ 3D, chạm ô để xem luật.</div>
+        <div>• <strong>2 ngón tay:</strong> chụm/mở để phóng to thu nhỏ.</div>
+        <div>• <strong>Cài thành App (PWA):</strong> mở link bằng Chrome/Safari trên điện thoại → chọn <em>"Thêm vào màn hình chính"</em>.</div>
+      </div>
+    </aside>
+
+    <!-- Phone Preview Stage -->
+    <main id="phone-stage" class="flex-1 flex items-center justify-center relative overflow-hidden py-2">
+      <div id="phone-chassis" class="phone-chassis rounded-[56px]">
+        <!-- Hardware side buttons -->
+        <div id="hw-btn-power" class="hw-btn w-[4px] h-[64px] -right-[4px] top-[180px] rounded-r-sm"></div>
+        <div id="hw-btn-vol-up" class="hw-btn w-[4px] h-[46px] -left-[4px] top-[145px] rounded-l-sm"></div>
+        <div id="hw-btn-vol-down" class="hw-btn w-[4px] h-[46px] -left-[4px] top-[205px] rounded-l-sm"></div>
+
+        <!-- OLED Screen -->
+        <div id="phone-screen" class="phone-screen rounded-[44px]" style="width:393px;height:852px;">
+          <!-- Floating Status Bar -->
+          <div id="phone-statusbar" class="absolute top-0 left-0 right-0 z-30 h-[44px] px-6 flex items-center justify-between text-[12px] font-bold text-white/95 pointer-events-none select-none">
+            <span id="sb-clock">09:41</span>
+            <div class="flex items-center gap-1.5 text-[11px]">
+              <span>5G</span>
+              <span class="inline-flex items-center gap-0.5">
+                <span class="inline-block w-5 h-2.5 rounded-[3px] border border-white/80 p-[1px]">
+                  <span class="block h-full w-4/5 bg-emerald-400 rounded-[1px]"></span>
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Camera Cutout (Dynamic Island / Punch Hole / Hidden) -->
+          <div id="phone-cutout" class="absolute z-40 pointer-events-none left-1/2 -translate-x-1/2 top-[11px] w-[116px] h-[30px] rounded-full bg-black shadow-inner border border-white/5 flex items-center justify-end pr-3">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-900 border border-sky-900/60"></span>
+          </div>
+
+          <!-- Game Iframe -->
+          <iframe
+            id="phone-iframe"
+            title="Vòng Xoáy Đồng Tiền 3D Smartphone"
+            class="w-full h-full border-0 block bg-[#0b1120]"
+            allow="clipboard-write; fullscreen"
+          ></iframe>
+
+          <!-- Home Indicator -->
+          <div id="phone-home-indicator" class="absolute bottom-[7px] left-1/2 -translate-x-1/2 z-30 w-[132px] h-[4px] rounded-full bg-white/55 pointer-events-none"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var MODELS = {
+        iphone16pro: {
+          id: 'iphone16pro',
+          name: 'iPhone 16 Pro',
+          brand: 'Apple iOS • Màn ProMotion',
+          w: 393,
+          h: 852,
+          radius: 46,
+          outerRadius: 58,
+          cutout: 'island',
+          defaultGpu: 'mobile',
+          insetsP: { st: 46, sb: 22, sl: 0, sr: 0 },
+          insetsL: { st: 12, sb: 14, sl: 44, sr: 20 }
+        },
+        galaxys24: {
+          id: 'galaxys24',
+          name: 'Samsung Galaxy S24',
+          brand: 'Android Flagship • AMOLED',
+          w: 412,
+          h: 915,
+          radius: 36,
+          outerRadius: 48,
+          cutout: 'punch',
+          defaultGpu: 'mobile',
+          insetsP: { st: 34, sb: 16, sl: 0, sr: 0 },
+          insetsL: { st: 10, sb: 12, sl: 34, sr: 16 }
+        },
+        redmi_eco: {
+          id: 'redmi_eco',
+          name: 'Redmi Phổ Thông VN',
+          brand: 'Android 4GB RAM • Tiết kiệm pin',
+          w: 360,
+          h: 800,
+          radius: 30,
+          outerRadius: 42,
+          cutout: 'punch',
+          defaultGpu: 'eco',
+          insetsP: { st: 32, sb: 14, sl: 0, sr: 0 },
+          insetsL: { st: 8, sb: 12, sl: 32, sr: 14 }
+        },
+        iphonese: {
+          id: 'iphonese',
+          name: 'iPhone SE',
+          brand: 'Màn nhỏ 4.7" • Gọn nhẹ',
+          w: 375,
+          h: 667,
+          radius: 18,
+          outerRadius: 32,
+          cutout: 'none',
+          defaultGpu: 'eco',
+          insetsP: { st: 22, sb: 8, sl: 0, sr: 0 },
+          insetsL: { st: 8, sb: 8, sl: 10, sr: 10 }
+        }
+      };
+
+      var GPU_NOTES = {
+        eco: '🔋 Tiết kiệm: Texture 256px • DPR 1x • Tắt bóng (~20 MB VRAM)',
+        mobile: '📱 Chuẩn Mobile: Texture 512px • DPR ≤1.5x • Bóng 1K (~80 MB VRAM)',
+        ultra: '✨ Ultra HD 2K: Texture 1024px • DPR 2–3x • Bóng 2K (~320 MB VRAM)'
+      };
+
+      var params = new URLSearchParams(window.location.search);
+      var roomCode = (params.get('room') || '').trim().toUpperCase().slice(0, 6);
+      var activeModelId = MODELS[params.get('model')] ? params.get('model') : 'iphone16pro';
+      var orientation = 'portrait';
+      var activeGpu = GPU_NOTES[params.get('gpu')] ? params.get('gpu') : MODELS[activeModelId].defaultGpu;
+
+      var chassisEl = document.getElementById('phone-chassis');
+      var screenEl = document.getElementById('phone-screen');
+      var stageEl = document.getElementById('phone-stage');
+      var iframeEl = document.getElementById('phone-iframe');
+      var cutoutEl = document.getElementById('phone-cutout');
+      var statusEl = document.getElementById('phone-statusbar');
+      var homeIndEl = document.getElementById('phone-home-indicator');
+      var modelListEl = document.getElementById('model-list');
+      var gpuNoteEl = document.getElementById('gpu-spec-note');
+
+      function updateClock() {
+        var now = new Date();
+        var hh = String(now.getHours()).padStart(2, '0');
+        var mm = String(now.getMinutes()).padStart(2, '0');
+        document.getElementById('sb-clock').textContent = hh + ':' + mm;
+      }
+      updateClock();
+      setInterval(updateClock, 15000);
+
+      function getCurrentInsets() {
+        var m = MODELS[activeModelId];
+        return orientation === 'portrait' ? m.insetsP : m.insetsL;
+      }
+
+      function postToPhone(msg) {
+        if (iframeEl && iframeEl.contentWindow) {
+          iframeEl.contentWindow.postMessage(msg, window.location.origin);
+        }
+      }
+
+      function syncIframeSafeAreaAndGpu() {
+        var ins = getCurrentInsets();
+        postToPhone({ type: 'vxdt:safeArea', st: ins.st, sb: ins.sb, sl: ins.sl, sr: ins.sr });
+        postToPhone({ type: 'vxdt:setGpu', preset: activeGpu });
+      }
+
+      function buildIframeUrl() {
+        var ins = getCurrentInsets();
+        var qs = new URLSearchParams();
+        qs.set('embed', 'phone');
+        qs.set('mobile', '1');
+        qs.set('gpu', activeGpu);
+        qs.set('st', String(ins.st));
+        qs.set('sb', String(ins.sb));
+        qs.set('sl', String(ins.sl));
+        qs.set('sr', String(ins.sr));
+        if (roomCode) qs.set('room', roomCode);
+        return '/?' + qs.toString();
+      }
+
+      function renderModelList() {
+        modelListEl.innerHTML = Object.keys(MODELS).map(function (id) {
+          var m = MODELS[id];
+          var isSel = id === activeModelId;
+          return (
+            '<button type="button" data-phone-model="' + id + '" class="text-left p-2.5 rounded-2xl border transition ' +
+            (isSel ? 'bg-amber-500/20 border-amber-400 shadow-lg' : 'bg-slate-900/90 border-slate-800 hover:border-slate-600') + '">' +
+              '<div class="flex items-center justify-between gap-1">' +
+                '<span class="text-xs font-extrabold text-white">' + m.name + '</span>' +
+                '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-amber-300">' + m.w + '×' + m.h + '</span>' +
+              '</div>' +
+              '<div class="text-[10px] text-slate-400 mt-0.5">' + m.brand + '</div>' +
+            '</button>'
+          );
+        }).join('');
+
+        modelListEl.querySelectorAll('[data-phone-model]').forEach(function (btn) {
+          btn.onclick = function () {
+            activeModelId = btn.getAttribute('data-phone-model');
+            activeGpu = MODELS[activeModelId].defaultGpu;
+            applyPhoneFrame(false);
+          };
+        });
+      }
+
+      function applyButtonsUI() {
+        var pBtn = document.getElementById('btn-orient-portrait');
+        var lBtn = document.getElementById('btn-orient-landscape');
+        if (orientation === 'portrait') {
+          pBtn.className = 'py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs shadow transition';
+          lBtn.className = 'py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition';
+        } else {
+          lBtn.className = 'py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs shadow transition';
+          pBtn.className = 'py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-bold text-xs transition';
+        }
+
+        document.querySelectorAll('[data-gpu-btn]').forEach(function (b) {
+          var g = b.getAttribute('data-gpu-btn');
+          b.className = g === activeGpu
+            ? 'py-2 px-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold shadow transition'
+            : 'py-2 px-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] font-bold transition';
+        });
+        gpuNoteEl.textContent = GPU_NOTES[activeGpu] || '';
+
+        var fsLink = document.getElementById('btn-open-fullscreen');
+        fsLink.href = '/' + (roomCode ? '?room=' + encodeURIComponent(roomCode) : '');
+      }
+
+      function fitPhoneToStage() {
+        var m = MODELS[activeModelId];
+        var sw = orientation === 'portrait' ? m.w : m.h;
+        var sh = orientation === 'portrait' ? m.h : m.w;
+        var frameW = sw + 28;
+        var frameH = sh + 28;
+        var availW = Math.max(280, (stageEl.clientWidth || window.innerWidth) - 24);
+        var stageH = stageEl.clientHeight && stageEl.clientHeight > 200 ? stageEl.clientHeight : window.innerHeight;
+        var availH = Math.max(320, Math.min(window.innerHeight - 28, stageH - 12));
+        var scale = Math.min(1, availW / frameW, availH / frameH);
+        chassisEl.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        if (window.innerWidth < 1024) {
+          var scaledH = Math.ceil(frameH * scale) + 12;
+          stageEl.style.minHeight = Math.max(360, scaledH) + 'px';
+        } else {
+          stageEl.style.minHeight = '0px';
+        }
+      }
+
+      function applyPhoneFrame(reloadFrame) {
+        var m = MODELS[activeModelId];
+        var sw = orientation === 'portrait' ? m.w : m.h;
+        var sh = orientation === 'portrait' ? m.h : m.w;
+
+        screenEl.style.width = sw + 'px';
+        screenEl.style.height = sh + 'px';
+        screenEl.style.borderRadius = m.radius + 'px';
+        chassisEl.style.borderRadius = m.outerRadius + 'px';
+
+        // Hardware buttons position
+        var pwr = document.getElementById('hw-btn-power');
+        var vu = document.getElementById('hw-btn-vol-up');
+        var vd = document.getElementById('hw-btn-vol-down');
+        if (orientation === 'portrait') {
+          pwr.style.display = 'block';
+          vu.style.display = 'block';
+          vd.style.display = 'block';
+        } else {
+          pwr.style.display = 'none';
+          vu.style.display = 'none';
+          vd.style.display = 'none';
+        }
+
+        // Cutout & status bar
+        if (m.cutout === 'none') {
+          cutoutEl.style.display = 'none';
+        } else {
+          cutoutEl.style.display = 'flex';
+          if (orientation === 'portrait') {
+            if (m.cutout === 'island') {
+              cutoutEl.className = 'absolute z-40 pointer-events-none left-1/2 -translate-x-1/2 top-[11px] w-[116px] h-[30px] rounded-full bg-black shadow-inner border border-white/5 flex items-center justify-end pr-3';
+            } else {
+              cutoutEl.className = 'absolute z-40 pointer-events-none left-1/2 -translate-x-1/2 top-[10px] w-[16px] h-[16px] rounded-full bg-black border border-white/10';
+            }
+          } else {
+            if (m.cutout === 'island') {
+              cutoutEl.className = 'absolute z-40 pointer-events-none left-[11px] top-1/2 -translate-y-1/2 w-[28px] h-[112px] rounded-full bg-black shadow-inner border border-white/5 flex items-end justify-center pb-3';
+            } else {
+              cutoutEl.className = 'absolute z-40 pointer-events-none left-[12px] top-1/2 -translate-y-1/2 w-[16px] h-[16px] rounded-full bg-black border border-white/10';
+            }
+          }
+        }
+
+        statusEl.style.display = orientation === 'portrait' ? 'flex' : 'none';
+        homeIndEl.style.width = orientation === 'portrait' ? '132px' : '160px';
+
+        renderModelList();
+        applyButtonsUI();
+        fitPhoneToStage();
+
+        if (reloadFrame) {
+          iframeEl.src = buildIframeUrl();
+        } else {
+          syncIframeSafeAreaAndGpu();
+        }
+      }
+
+      document.getElementById('btn-orient-portrait').onclick = function () {
+        if (orientation === 'portrait') return;
+        orientation = 'portrait';
+        applyPhoneFrame(false);
+      };
+      document.getElementById('btn-orient-landscape').onclick = function () {
+        if (orientation === 'landscape') return;
+        orientation = 'landscape';
+        applyPhoneFrame(false);
+      };
+
+      document.querySelectorAll('[data-gpu-btn]').forEach(function (btn) {
+        btn.onclick = function () {
+          activeGpu = btn.getAttribute('data-gpu-btn');
+          applyButtonsUI();
+          postToPhone({ type: 'vxdt:setGpu', preset: activeGpu });
+        };
+      });
+
+      document.getElementById('btn-reload-phone').onclick = function () {
+        iframeEl.src = buildIframeUrl();
+      };
+
+      document.getElementById('btn-copy-mobile-link').onclick = function () {
+        var shareUrl = window.location.origin + '/' + (roomCode ? '?room=' + encodeURIComponent(roomCode) : '');
+        var fb = document.getElementById('phone-copy-feedback');
+        var showDone = function () {
+          fb.textContent = '✅ Đã chép link mở trực tiếp trên điện thoại!';
+          setTimeout(function () { fb.textContent = ''; }, 3000);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(shareUrl).then(showDone).catch(function () {});
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = shareUrl;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showDone(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      };
+
+      iframeEl.addEventListener('load', function () {
+        syncIframeSafeAreaAndGpu();
+      });
+
+      window.addEventListener('resize', fitPhoneToStage);
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(fitPhoneToStage).observe(stageEl);
+      }
+
+      applyPhoneFrame(true);
+    })();
+  </script>
+</body>
+</html>

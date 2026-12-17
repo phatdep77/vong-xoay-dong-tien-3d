@@ -31,6 +31,10 @@ export function createAppServer(options = {}) {
     res.sendFile(path.join(ROOT_DIR, 'legacy', 'vong-xoay-v1.html'));
   });
 
+  app.get(['/phone', '/mobile'], (req, res) => {
+    res.sendFile(path.join(ROOT_DIR, 'client', 'phone.html'));
+  });
+
   app.get('/health', (req, res) => {
     res.json({ ok: true, rooms: roomManager.rooms.size, uptimeSec: Math.round(process.uptime()) });
   });
@@ -76,7 +80,9 @@ if (isMain) {
     getLanIps().forEach(ip => {
       console.log(`   ▶ Wi-Fi:   http://${ip}:${PORT}`);
     });
-    console.log(`   ▶ Offline: http://localhost:${PORT}/offline\n`);
+    console.log(`   ▶ Phone:   http://localhost:${PORT}/phone`);
+    console.log(`   ▶ Offline: http://localhost:${PORT}/offline`);
+    console.log(`   💡 Mở link Wi-Fi trên điện thoại để chơi trực tiếp hoặc cài PWA lên màn hình chính.\n`);
   });
 
   const gracefulShutdown = (signal) => {

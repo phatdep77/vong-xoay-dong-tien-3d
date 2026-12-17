@@ -10,6 +10,9 @@ Phiên bản **Multiplayer Online (Realtime)** của tựa game board game tài 
 - **⏱️ Turn Timer & Tự kết nối lại:** Hết giờ lượt sẽ có AI trợ lý đi thay để không kẹt bàn; lỡ F5 hoặc rớt mạng mở lại trình duyệt là tự động quay lại đúng ghế cũ.
 - **💬 Chat nhanh & Emoji nổi 3D:** Gửi câu thoại nhanh, chat tự do và thả biểu cảm bay ngay trên đỉnh quân cờ 3D.
 - **Chơi Offline 1 Người:** Vẫn giữ nguyên bản gốc tại route `/offline` ([vong-xoay-v1.html](legacy/vong-xoay-v1.html)).
+- **📱 Phiên Bản Smartphone & Mô Hình Điện Thoại (`/phone`):**
+  - Mở `/phone` (hoặc `/mobile`) trên máy tính để trải nghiệm và thử nghiệm game bên trong khung model smartphone (**iPhone 16 Pro**, **Samsung Galaxy S24**, **Redmi Phổ Thông VN**, **iPhone SE**) với nút xoay Dọc/Ngang và 3 mức cấu hình GPU (`🔋 Tiết kiệm` / `📱 Chuẩn Mobile` / `✨ Ultra HD 2K`).
+  - Hỗ trợ cảm ứng gốc (**1 ngón** xoay bàn cờ & chạm ô xem luật, **2 ngón** chụm phóng to/thu nhỏ), 4 Bottom Sheet vuốt đóng (`Sổ`, `Bàn`, `Chat`, `Thêm`), nút **Chơi Ngay 1 Người vs 3 Bot AI** 1 chạm, và cài đặt như ứng dụng (PWA) qua `"Thêm vào màn hình chính"`.
 
 ## Cách chạy trên máy (Local & Wi-Fi cùng mạng)
 ```bash

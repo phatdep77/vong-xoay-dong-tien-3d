@@ -1,16 +1,89 @@
 import { INNER_TRACK_TILES, OUTER_TRACK_TILES } from '/shared/constants.js';
 import { playTone } from './audio.js';
 
-let scene, camera, renderer, raycaster, mouse;
+export const GRAPHICS_PRESETS = {
+  eco: {
+    id: 'eco',
+    label: '🔋 Tiết kiệm',
+    shortLabel: 'Eco',
+    texSize: 256,
+    maxDpr: 1.0,
+    minDpr: 1.0,
+    shadows: false,
+    shadowSize: 512,
+    aniso: 1,
+    vramNote: '~20 MB • DPR 1x • Tắt bóng (máy nhẹ/tiết kiệm pin)'
+  },
+  mobile: {
+    id: 'mobile',
+    label: '📱 Chuẩn Mobile',
+    shortLabel: 'Mobile',
+    texSize: 512,
+    maxDpr: 1.5,
+    minDpr: 1.0,
+    shadows: true,
+    shadowSize: 1024,
+    aniso: 4,
+    vramNote: '~80 MB • DPR ≤1.5x • Bóng 1K (smartphone tiêu chuẩn)'
+  },
+  ultra: {
+    id: 'ultra',
+    label: '✨ Ultra HD 2K',
+    shortLabel: 'Ultra HD',
+    texSize: 1024,
+    maxDpr: 3.0,
+    minDpr: 2.0,
+    shadows: true,
+    shadowSize: 2048,
+    aniso: 16,
+    vramNote: '~320 MB • DPR 2–3x • Bóng 2K (PC / flagship)'
+  }
+};
+
+const STORAGE_GPU_KEY = 'vxdt_gpu_preset';
+
+function detectInitialGraphicsPreset() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const gpuParam = params.get('gpu');
+    if (gpuParam && GRAPHICS_PRESETS[gpuParam]) return gpuParam;
+    const saved = localStorage.getItem(STORAGE_GPU_KEY);
+    if (saved && GRAPHICS_PRESETS[saved]) return saved;
+    const isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (
+      window.innerWidth < 1024 ||
+      isCoarse ||
+      params.get('mobile') === '1' ||
+      params.get('embed') === 'phone'
+    ) {
+      return 'mobile';
+    }
+  } catch (e) {}
+  return 'ultra';
+}
+
+let scene, camera, renderer, raycaster, mouse, sunLight;
 let tileMeshes = [];
 let playerTokens3D = [];
 let floatingReactions = [];
 let cameraAngle = Math.PI / 4;
 let cameraZoom = 1.0;
 let cameraMode = 'iso';
-let ultraHdEnabled = true;
+
+let currentPreset = detectInitialGraphicsPreset();
+let currentTexSize = GRAPHICS_PRESETS[currentPreset].texSize;
+let ultraHdEnabled = currentPreset === 'ultra';
+
 let isDragging = false;
 let prevMouse = { x: 0, y: 0 };
+
+let lastTouchAt = 0;
+let touchMode = 'none';
+let touchStartPt = { x: 0, y: 0 };
+let touchMovedPx = 0;
+let touchStartTime = 0;
+let prevPinchDist = 0;
+let tooltipAutoHideTimer = null;
 
 let latestPlayers = [];
 let latestCurrentIdx = 0;
@@ -43,11 +116,16 @@ function getTileCoord(track, pos) {
   return track === 'OUTER' ? getOuterTileCoords(pos) : getInnerTileCoords(pos);
 }
 
-function createTileLabelTexture(tile, isOuter = false) {
+function createTileLabelTexture(tile, isOuter = false, size = currentTexSize) {
+  const preset = GRAPHICS_PRESETS[currentPreset] || GRAPHICS_PRESETS.mobile;
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
+  const s = size / 1024;
+  ctx.save();
+  ctx.scale(s, s);
+
   const hexColor = '#' + tile.color.toString(16).padStart(6, '0');
 
   const bgGrad = ctx.createLinearGradient(0, 0, 0, 1024);
@@ -103,14 +181,140 @@ function createTileLabelTexture(tile, isOuter = false) {
     ctx.font = '700 78px "Be Vietnam Pro", -apple-system, sans-serif';
     ctx.fillText(line2.slice(0, 18), 512, 855);
   }
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
   const maxAniso = (renderer && renderer.capabilities) ? renderer.capabilities.getMaxAnisotropy() : 16;
-  tex.anisotropy = Math.max(8, maxAniso);
+  tex.anisotropy = Math.max(1, Math.min(preset.aniso, maxAniso));
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
+}
+
+function rebuildTileTextures(size) {
+  tileMeshes.forEach(mesh => {
+    const { tile, track } = mesh.userData || {};
+    if (!tile || !Array.isArray(mesh.material) || !mesh.material[2]) return;
+    const oldMap = mesh.material[2].map;
+    mesh.material[2].map = createTileLabelTexture(tile, track === 'OUTER', size);
+    mesh.material[2].needsUpdate = true;
+    if (oldMap && typeof oldMap.dispose === 'function') oldMap.dispose();
+  });
+}
+
+function disposeObject3D(obj) {
+  if (!obj) return;
+  obj.traverse(child => {
+    if (child.geometry && typeof child.geometry.dispose === 'function') {
+      child.geometry.dispose();
+    }
+    if (child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach(mat => {
+        if (!mat) return;
+        if (mat.map && typeof mat.map.dispose === 'function') mat.map.dispose();
+        if (typeof mat.dispose === 'function') mat.dispose();
+      });
+    }
+  });
+}
+
+function markSceneMaterialsDirty() {
+  if (!scene) return;
+  scene.traverse(obj => {
+    if (!obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach(m => {
+      if (m) m.needsUpdate = true;
+    });
+  });
+}
+
+export function getGraphicsPreset() {
+  return currentPreset;
+}
+
+export function getGraphicsPresetMeta(presetId = currentPreset) {
+  return GRAPHICS_PRESETS[presetId] || GRAPHICS_PRESETS.mobile;
+}
+
+export function syncGraphicsButtonsUI() {
+  const meta = getGraphicsPresetMeta(currentPreset);
+  const hdBtn = document.getElementById('btn-hd-toggle');
+  if (hdBtn) {
+    hdBtn.textContent = currentPreset === 'ultra'
+      ? '✨ 3D: Ultra HD'
+      : currentPreset === 'eco'
+        ? '🔋 3D: Tiết kiệm'
+        : '📱 3D: Chuẩn Mobile';
+  }
+  document.querySelectorAll('[data-m-gpu]').forEach(btn => {
+    const id = btn.getAttribute('data-m-gpu');
+    btn.className = id === currentPreset
+      ? 'py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-amber-500 text-slate-950 shadow transition'
+      : 'py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+  });
+  const specLabel = document.getElementById('m-gpu-spec-label');
+  if (specLabel) {
+    specLabel.textContent = `${meta.label} — ${meta.vramNote}`;
+  }
+}
+
+export function setGraphicsPreset(presetId, { persist = true } = {}) {
+  const preset = GRAPHICS_PRESETS[presetId] || GRAPHICS_PRESETS.mobile;
+  const prevTexSize = currentTexSize;
+  const prevShadows = renderer?.shadowMap?.enabled;
+  currentPreset = preset.id;
+  currentTexSize = preset.texSize;
+  ultraHdEnabled = preset.id === 'ultra';
+
+  if (persist) {
+    try { localStorage.setItem(STORAGE_GPU_KEY, preset.id); } catch (e) {}
+  }
+
+  if (renderer) {
+    const dpr = window.devicePixelRatio || 1;
+    const targetPR = preset.id === 'ultra'
+      ? Math.max(2.0, Math.min(dpr * 1.5, 3.0))
+      : Math.min(dpr, preset.maxDpr);
+    renderer.setPixelRatio(targetPR);
+    renderer.setSize(window.innerWidth || 393, window.innerHeight || 852);
+
+    renderer.shadowMap.enabled = !!preset.shadows;
+    if (sunLight) {
+      sunLight.castShadow = !!preset.shadows;
+      if (preset.shadows && (sunLight.shadow.mapSize.width !== preset.shadowSize || sunLight.shadow.mapSize.height !== preset.shadowSize)) {
+        if (sunLight.shadow.map) {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+        sunLight.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
+      }
+    }
+    renderer.shadowMap.needsUpdate = true;
+    if (prevShadows !== !!preset.shadows) {
+      markSceneMaterialsDirty();
+    }
+  }
+
+  if (prevTexSize !== currentTexSize && tileMeshes.length > 0) {
+    rebuildTileTextures(currentTexSize);
+  }
+
+  syncGraphicsButtonsUI();
+  return preset;
+}
+
+export function cycleGraphicsPreset() {
+  const order = ['eco', 'mobile', 'ultra'];
+  const next = order[(order.indexOf(currentPreset) + 1) % order.length];
+  return setGraphicsPreset(next);
+}
+
+export function toggleUltraHD() {
+  setGraphicsPreset(currentPreset === 'ultra' ? 'mobile' : 'ultra');
+  return currentPreset === 'ultra';
 }
 
 function createPlayerNameSprite(p, isActive, myPlayerId) {
@@ -305,7 +509,7 @@ function build3DBoardDiorama() {
     const isCorner = (tile.idx % 9 === 0);
     const w = isCorner ? 2.65 : 2.35;
     const h = isCorner ? 0.55 : 0.42;
-    const tex = createTileLabelTexture(tile, false);
+    const tex = createTileLabelTexture(tile, false, currentTexSize);
     const mats = [
       new THREE.MeshStandardMaterial({ color: tile.color }),
       new THREE.MeshStandardMaterial({ color: tile.color }),
@@ -328,7 +532,7 @@ function build3DBoardDiorama() {
     const isDream = tile.type === 'FT_DREAM';
     const w = isDream ? 3.8 : 3.2;
     const h = isDream ? 0.75 : 0.52;
-    const tex = createTileLabelTexture(tile, true);
+    const tex = createTileLabelTexture(tile, true, currentTexSize);
     const sideColor = isDream ? 0xf59e0b : 0x0284c7;
     const mats = [
       new THREE.MeshStandardMaterial({ color: sideColor, metalness: 0.4, roughness: 0.3 }),
@@ -350,67 +554,195 @@ function build3DBoardDiorama() {
   buildVietnameseDioramaProps();
 }
 
-function handleTileHover(e) {
+function hideTileTooltip() {
+  if (tooltipAutoHideTimer) {
+    clearTimeout(tooltipAutoHideTimer);
+    tooltipAutoHideTimer = null;
+  }
+  document.getElementById('tile-tooltip')?.classList.add('hidden');
+}
+
+function inspectTileAt(clientX, clientY, fromTap = false) {
   if (!raycaster || !camera) return;
-  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  const w = window.innerWidth || 1;
+  const h = window.innerHeight || 1;
+  mouse.x = (clientX / w) * 2 - 1;
+  mouse.y = -(clientY / h) * 2 + 1;
   raycaster.setFromCamera(mouse, camera);
   const intersects = raycaster.intersectObjects(tileMeshes);
   const tooltip = document.getElementById('tile-tooltip');
   if (!tooltip) return;
+
   if (intersects.length > 0) {
     const { tile, track } = intersects[0].object.userData;
     tooltip.classList.remove('hidden');
-    tooltip.style.left = Math.min(window.innerWidth - 280, e.clientX + 16) + 'px';
-    tooltip.style.top = Math.min(window.innerHeight - 130, e.clientY + 16) + 'px';
+    const maxLeft = Math.max(8, w - 250);
+    const maxTop = Math.max(90, h - 170);
+    const leftPx = fromTap
+      ? Math.min(maxLeft, Math.max(8, clientX - 110))
+      : Math.min(maxLeft, Math.max(8, clientX + 16));
+    const topPx = fromTap
+      ? Math.min(maxTop, Math.max(90, clientY - 125))
+      : Math.min(maxTop, Math.max(90, clientY + 16));
+    tooltip.style.left = leftPx + 'px';
+    tooltip.style.top = topPx + 'px';
     document.getElementById('tt-title').textContent = `${tile.icon} ${tile.name} (Ô #${tile.idx + 1})`;
     document.getElementById('tt-track').textContent = track === 'OUTER' ? '🌟 Vòng ngoài: Đường Cao Tốc Tự Do' : '🏙️ Vòng trong: Vòng Xoáy Cơm Áo';
     document.getElementById('tt-desc').textContent = tile.desc;
+
+    if (tooltipAutoHideTimer) {
+      clearTimeout(tooltipAutoHideTimer);
+      tooltipAutoHideTimer = null;
+    }
+    if (fromTap) {
+      tooltipAutoHideTimer = setTimeout(() => {
+        tooltip.classList.add('hidden');
+        tooltipAutoHideTimer = null;
+      }, 4500);
+    }
   } else {
-    tooltip.classList.add('hidden');
+    hideTileTooltip();
   }
 }
 
 function setupMouseControls() {
   const dom = renderer.domElement;
   dom.addEventListener('mousedown', (e) => {
+    if (performance.now() - lastTouchAt < 500) return;
     isDragging = true;
     prevMouse = { x: e.clientX, y: e.clientY };
   });
   window.addEventListener('mouseup', () => { isDragging = false; });
   window.addEventListener('mousemove', (e) => {
+    if (performance.now() - lastTouchAt < 500) return;
     if (isDragging) {
       const dx = e.clientX - prevMouse.x;
       cameraAngle -= dx * 0.0065;
       prevMouse = { x: e.clientX, y: e.clientY };
     }
-    handleTileHover(e);
+    inspectTileAt(e.clientX, e.clientY, false);
   });
   dom.addEventListener('wheel', (e) => {
-    cameraZoom = Math.min(1.65, Math.max(0.55, cameraZoom + e.deltaY * 0.0008));
+    cameraZoom = Math.min(2.2, Math.max(0.55, cameraZoom + e.deltaY * 0.0008));
   }, { passive: true });
+}
+
+function setupTouchControls() {
+  const dom = renderer.domElement;
+  dom.style.touchAction = 'none';
+
+  dom.addEventListener('touchstart', (e) => {
+    lastTouchAt = performance.now();
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchMode = 'orbit';
+      prevMouse = { x: t.clientX, y: t.clientY };
+      touchStartPt = { x: t.clientX, y: t.clientY };
+      touchMovedPx = 0;
+      touchStartTime = performance.now();
+    } else if (e.touches.length === 2) {
+      touchMode = 'pinch';
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      prevPinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  dom.addEventListener('touchmove', (e) => {
+    lastTouchAt = performance.now();
+    if (touchMode === 'orbit' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - prevMouse.x;
+      const dy = t.clientY - prevMouse.y;
+      touchMovedPx += Math.hypot(dx, dy);
+      if (touchMovedPx > 6) hideTileTooltip();
+      cameraAngle -= dx * 0.0085;
+      prevMouse = { x: t.clientX, y: t.clientY };
+      e.preventDefault();
+    } else if (touchMode === 'pinch' && e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      if (prevPinchDist > 10 && dist > 10) {
+        cameraZoom = Math.min(2.2, Math.max(0.55, cameraZoom * (prevPinchDist / Math.max(10, dist))));
+      }
+      prevPinchDist = dist;
+      hideTileTooltip();
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  const onTouchEndOrCancel = (e) => {
+    lastTouchAt = performance.now();
+    if (e.touches.length === 0) {
+      if (touchMode === 'orbit' && touchMovedPx < 10 && (performance.now() - touchStartTime) < 350) {
+        inspectTileAt(touchStartPt.x, touchStartPt.y, true);
+      }
+      touchMode = 'none';
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchMode = 'orbit';
+      prevMouse = { x: t.clientX, y: t.clientY };
+      touchMovedPx = 20;
+    }
+  };
+
+  dom.addEventListener('touchend', onTouchEndOrCancel, { passive: true });
+  dom.addEventListener('touchcancel', onTouchEndOrCancel, { passive: true });
+}
+
+export function updateCameraProjection() {
+  if (!camera || !renderer) return;
+  const w = window.innerWidth || 393;
+  const h = window.innerHeight || 852;
+  const aspect = w / h;
+  camera.aspect = aspect;
+  camera.fov = aspect < 0.85 ? 50 : 40;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  if (scene?.fog) {
+    scene.fog.density = aspect < 1 ? 0.0032 : 0.0085;
+  }
 }
 
 export function init3DScene() {
   if (typeof THREE === 'undefined') return;
   const container = document.getElementById('canvas-container');
+  const preset = GRAPHICS_PRESETS[currentPreset] || GRAPHICS_PRESETS.mobile;
+
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1120);
-  scene.fog = new THREE.FogExp2(0x0b1120, 0.0085);
+  const initAspect = (window.innerWidth || 393) / (window.innerHeight || 852);
+  scene.fog = new THREE.FogExp2(0x0b1120, initAspect < 1 ? 0.0032 : 0.0085);
 
-  camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 250);
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', precision: 'highp' });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  const targetPR = ultraHdEnabled ? Math.max(2.0, Math.min((window.devicePixelRatio || 1) * 1.5, 3.0)) : 1.25;
+  camera = new THREE.PerspectiveCamera(initAspect < 0.85 ? 50 : 40, initAspect, 0.1, 360);
+  renderer = new THREE.WebGLRenderer({
+    antialias: currentPreset !== 'eco',
+    powerPreference: currentPreset === 'eco' ? 'low-power' : 'high-performance',
+    precision: 'highp'
+  });
+  renderer.setSize(window.innerWidth || 393, window.innerHeight || 852);
+  const dpr = window.devicePixelRatio || 1;
+  const targetPR = preset.id === 'ultra'
+    ? Math.max(2.0, Math.min(dpr * 1.5, 3.0))
+    : Math.min(dpr, preset.maxDpr);
   renderer.setPixelRatio(targetPR);
   if (THREE.ACESFilmicToneMapping !== undefined) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
   }
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !!preset.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
+
+  renderer.domElement.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    updateCameraProjection();
+  });
 
   raycaster = new THREE.Raycaster();
   mouse = new THREE.Vector2();
@@ -418,11 +750,11 @@ export function init3DScene() {
   const ambientLight = new THREE.AmbientLight(0xfff7ed, 0.78);
   scene.add(ambientLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfef08a, 1.15);
+  sunLight = new THREE.DirectionalLight(0xfef08a, 1.15);
   sunLight.position.set(28, 45, 24);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  sunLight.castShadow = !!preset.shadows;
+  sunLight.shadow.mapSize.width = preset.shadowSize;
+  sunLight.shadow.mapSize.height = preset.shadowSize;
   sunLight.shadow.camera.near = 5;
   sunLight.shadow.camera.far = 120;
   const d = 35;
@@ -438,12 +770,10 @@ export function init3DScene() {
 
   build3DBoardDiorama();
   setupMouseControls();
+  setupTouchControls();
+  syncGraphicsButtonsUI();
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+  window.addEventListener('resize', updateCameraProjection);
 
   animate3D();
 }
@@ -454,7 +784,10 @@ export function sync3DTokens(players, currentPlayerIndex, myPlayerId) {
   latestCurrentIdx = currentPlayerIndex;
   latestMyPlayerId = myPlayerId;
 
-  playerTokens3D.forEach(m => scene.remove(m));
+  playerTokens3D.forEach(m => {
+    disposeObject3D(m);
+    scene.remove(m);
+  });
   playerTokens3D = [];
 
   const offsets = [
@@ -603,28 +936,41 @@ export function setCameraMode(mode) {
   cameraMode = mode;
   ['iso', 'follow', 'top'].forEach(m => {
     const btn = document.getElementById('cam-' + m);
-    if (!btn) return;
-    if (m === mode) {
-      btn.className = 'px-1.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition whitespace-nowrap';
-    } else {
-      btn.className = 'px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold transition whitespace-nowrap';
+    if (btn) {
+      if (m === mode) {
+        btn.className = 'px-1.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold transition whitespace-nowrap';
+      } else {
+        btn.className = 'px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold transition whitespace-nowrap';
+      }
     }
   });
+  document.querySelectorAll('[data-m-cam]').forEach(btn => {
+    const m = btn.getAttribute('data-m-cam');
+    btn.className = m === mode
+      ? 'py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-amber-500 text-slate-950 shadow transition'
+      : 'py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+  });
+  const quickBtn = document.getElementById('m-quick-cam-btn');
+  if (quickBtn) {
+    const icons = { iso: '🎥', follow: '🏃', top: '🗺️' };
+    const titles = { iso: 'Camera: Toàn Cảnh', follow: 'Camera: Theo Chân', top: 'Camera: Bản Đồ' };
+    quickBtn.textContent = icons[mode] || '🎥';
+    quickBtn.title = titles[mode] || 'Đổi góc nhìn Camera';
+  }
 }
 
-export function toggleUltraHD() {
-  ultraHdEnabled = !ultraHdEnabled;
-  if (renderer) {
-    const targetPR = ultraHdEnabled ? Math.max(2.0, Math.min((window.devicePixelRatio || 1) * 1.5, 3.0)) : 1.25;
-    renderer.setPixelRatio(targetPR);
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  }
-  return ultraHdEnabled;
+export function cycleCameraMode() {
+  const order = ['iso', 'follow', 'top'];
+  const next = order[(order.indexOf(cameraMode) + 1) % order.length];
+  setCameraMode(next);
+  return next;
 }
 
 function animate3D() {
   if (!renderer || !scene || !camera) return;
   requestAnimationFrame(animate3D);
+  if (document.hidden) return;
+
   const t = performance.now() * 0.001;
 
   latestPlayers.forEach((pl, idx) => {
@@ -664,23 +1010,34 @@ function animate3D() {
     }
   }
 
+  const aspect = camera.aspect || 1;
+  const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const tanHalfH = Math.max(0.1, tanHalfV * aspect);
+  const isoBoost = aspect < 1.1
+    ? Math.min(2.3, Math.max(1.0, (22 / tanHalfH) / 45.8))
+    : ((window.innerHeight || 800) < 460 ? 1.12 : 1.0);
+
   if (cameraMode === 'iso') {
-    const dist = 37 * cameraZoom;
-    const height = 27 * cameraZoom;
+    const dist = 37 * isoBoost * cameraZoom;
+    const height = 28 * isoBoost * cameraZoom;
     camera.position.x = Math.cos(cameraAngle) * dist;
     camera.position.z = Math.sin(cameraAngle) * dist;
     camera.position.y = height;
     camera.lookAt(0, 0.5, 0);
   } else if (cameraMode === 'top') {
-    camera.position.set(0, 48 * cameraZoom, 0.01);
+    const topY = Math.max(48, 25 / tanHalfH) * cameraZoom;
+    camera.position.set(0, topY, 0.01);
     camera.lookAt(0, 0, 0);
   } else if (cameraMode === 'follow' && playerTokens3D[latestCurrentIdx]) {
     const curTok = playerTokens3D[latestCurrentIdx];
     const targetX = curTok.position.x;
     const targetZ = curTok.position.z;
-    camera.position.x += (targetX + Math.cos(cameraAngle) * 14 - camera.position.x) * 0.08;
-    camera.position.z += (targetZ + Math.sin(cameraAngle) * 14 - camera.position.z) * 0.08;
-    camera.position.y += (12 * cameraZoom - camera.position.y) * 0.08;
+    const followBoost = Math.min(1.5, Math.max(1.0, isoBoost * 0.68));
+    const radius = 14 * followBoost * cameraZoom;
+    const height = 12 * followBoost * cameraZoom;
+    camera.position.x += (targetX + Math.cos(cameraAngle) * radius - camera.position.x) * 0.08;
+    camera.position.z += (targetZ + Math.sin(cameraAngle) * radius - camera.position.z) * 0.08;
+    camera.position.y += (height - camera.position.y) * 0.08;
     camera.lookAt(targetX, 1.0, targetZ);
   }
 

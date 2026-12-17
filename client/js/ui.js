@@ -23,8 +23,35 @@ let rightSidebarWide = false;
 let diceDockCollapsed = false;
 let activeRightTab = 'ledger';
 let chatOpen = false;
+let activeMobileSheet = null;
+
+export function isMobileLayout() {
+  return !!(window.__VXDT_FORCE_MOBILE__ || window.innerWidth < 1024);
+}
+
+export function updateLayoutMode() {
+  const mobile = isMobileLayout();
+  const wasMobile = document.body.classList.contains('mobile-ui');
+  document.body.classList.toggle('mobile-ui', mobile);
+  if (wasMobile && !mobile) {
+    closeMobileSheet();
+    closeMobileMacroPopover();
+    document.getElementById('left-sidebar-panel')?.classList.toggle('hidden', leftSidebarCollapsed);
+    document.getElementById('right-sidebar-panel')?.classList.toggle('hidden', rightSidebarCollapsed);
+    document.getElementById('chat-drawer')?.classList.toggle('hidden', !chatOpen);
+  }
+  syncHudAndSidebarPositions();
+  return mobile;
+}
 
 export function syncHudAndSidebarPositions() {
+  if (document.body.classList.contains('mobile-ui')) {
+    ['left-sidebar-panel', 'right-sidebar-panel', 'btn-reopen-left', 'btn-reopen-right'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && el.style) el.style.top = '';
+    });
+    return;
+  }
   const header = document.getElementById('top-hud-header');
   if (!header || typeof header.getBoundingClientRect !== 'function') return;
   const rect = header.getBoundingClientRect();
@@ -33,6 +60,185 @@ export function syncHudAndSidebarPositions() {
   ['left-sidebar-panel', 'right-sidebar-panel', 'btn-reopen-left', 'btn-reopen-right'].forEach(id => {
     const el = document.getElementById(id);
     if (el && el.style) el.style.top = safeTopPx;
+  });
+}
+
+export function copyTextWithFeedback(text, onSuccess) {
+  const val = String(text ?? '');
+  if (!val) return;
+  const done = () => {
+    if (typeof onSuccess === 'function') onSuccess();
+  };
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    navigator.clipboard.writeText(val).then(done).catch(() => {
+      fallbackCopyText(val, done);
+    });
+  } else {
+    fallbackCopyText(val, done);
+  }
+}
+
+function fallbackCopyText(text, done) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    done();
+  } catch (e) {}
+}
+
+function getMobileSheetMap() {
+  return {
+    ledger: {
+      el: document.getElementById('right-sidebar-panel'),
+      nav: document.getElementById('m-nav-ledger')
+    },
+    board: {
+      el: document.getElementById('left-sidebar-panel'),
+      nav: document.getElementById('m-nav-board')
+    },
+    chat: {
+      el: document.getElementById('chat-drawer'),
+      nav: document.getElementById('m-nav-chat')
+    },
+    menu: {
+      el: document.getElementById('mobile-menu-sheet'),
+      nav: document.getElementById('m-nav-menu')
+    }
+  };
+}
+
+function markChatRead() {
+  ['chat-unread-badge', 'm-chat-unread-badge'].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) {
+      b.textContent = '0';
+      b.classList.add('hidden');
+    }
+  });
+}
+
+export function closeMobileMacroPopover() {
+  document.getElementById('mobile-macro-popover')?.classList.add('hidden');
+}
+
+export function toggleMobileMacroPopover() {
+  const pop = document.getElementById('mobile-macro-popover');
+  if (!pop) return;
+  const willOpen = pop.classList.contains('hidden');
+  if (willOpen) closeMobileSheet();
+  pop.classList.toggle('hidden', !willOpen);
+}
+
+export function closeMobileSheet() {
+  activeMobileSheet = null;
+  const map = getMobileSheetMap();
+  Object.values(map).forEach(({ el, nav }) => {
+    if (el) {
+      el.classList.remove('mobile-sheet-open');
+      el.style.transform = '';
+      el.style.transition = '';
+    }
+    if (nav) nav.classList.remove('m-nav-active');
+  });
+  document.getElementById('mobile-sheet-backdrop')?.classList.add('hidden');
+}
+
+export function openMobileSheet(name) {
+  const map = getMobileSheetMap();
+  if (!map[name] || !map[name].el) return;
+  closeMobileMacroPopover();
+  Object.entries(map).forEach(([k, { el, nav }]) => {
+    if (k === name) {
+      if (el) {
+        el.classList.remove('hidden');
+        el.style.transform = '';
+        el.style.transition = '';
+        el.classList.add('mobile-sheet-open');
+      }
+      if (nav) nav.classList.add('m-nav-active');
+    } else {
+      if (el) {
+        el.classList.remove('mobile-sheet-open');
+        el.style.transform = '';
+      }
+      if (nav) nav.classList.remove('m-nav-active');
+    }
+  });
+  activeMobileSheet = name;
+  document.getElementById('mobile-sheet-backdrop')?.classList.remove('hidden');
+  if (name === 'chat') {
+    markChatRead();
+    const list = document.getElementById('chat-messages-list');
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+}
+
+export function toggleMobileSheet(name) {
+  if (activeMobileSheet === name) closeMobileSheet();
+  else openMobileSheet(name);
+}
+
+export function initMobileSheets() {
+  const backdrop = document.getElementById('mobile-sheet-backdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', closeMobileSheet);
+  }
+  document.querySelectorAll('[data-close-sheet]').forEach(btn => {
+    btn.addEventListener('click', closeMobileSheet);
+  });
+
+  document.querySelectorAll('.sheet-drag-handle').forEach(handle => {
+    const sheetKey = handle.getAttribute('data-sheet-handle');
+    let startY = 0;
+    let curDy = 0;
+    let dragging = false;
+
+    const getSheetEl = () => getMobileSheetMap()[sheetKey]?.el;
+
+    handle.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      const sheetEl = getSheetEl();
+      if (!sheetEl) return;
+      startY = e.touches[0].clientY;
+      curDy = 0;
+      dragging = true;
+      sheetEl.style.transition = 'none';
+    }, { passive: true });
+
+    handle.addEventListener('touchmove', (e) => {
+      if (!dragging || e.touches.length !== 1) return;
+      const sheetEl = getSheetEl();
+      if (!sheetEl) return;
+      const dy = Math.max(0, e.touches[0].clientY - startY);
+      curDy = dy;
+      sheetEl.style.transform = `translateY(${dy}px)`;
+      e.preventDefault();
+    }, { passive: false });
+
+    const finishDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      const sheetEl = getSheetEl();
+      if (sheetEl) {
+        sheetEl.style.transition = '';
+      }
+      if (curDy > 70) {
+        closeMobileSheet();
+      } else if (sheetEl) {
+        sheetEl.style.transform = '';
+      }
+      curDy = 0;
+    };
+
+    handle.addEventListener('touchend', finishDrag, { passive: true });
+    handle.addEventListener('touchcancel', finishDrag, { passive: true });
   });
 }
 
@@ -128,21 +334,31 @@ export function showGameToast(msg, tone = 'amber') {
 
 export function updateTurnTimerUI(state) {
   const pill = document.getElementById('turn-timer-pill');
+  const mPill = document.getElementById('m-turn-timer-pill');
   const specEl = document.getElementById('spectator-timer-span');
+  const mSpecEl = document.getElementById('m-spectator-timer-span');
+
   if (!state.turnDeadlineAt || !state.game || state.game.turnState === 'GAME_OVER') {
     if (pill) pill.classList.add('hidden');
+    if (mPill) mPill.classList.add('hidden');
     if (specEl) specEl.textContent = '';
+    if (mSpecEl) mSpecEl.textContent = '';
     return;
   }
+
   const rem = Math.max(0, Math.ceil((state.turnDeadlineAt - Date.now()) / 1000));
   if (pill) {
     pill.classList.remove('hidden');
     pill.textContent = `⏱️ ${rem}s`;
     pill.className = `px-2 py-1 rounded-lg border text-[11px] font-extrabold ${rem <= 10 ? 'bg-rose-500/25 border-rose-400 text-rose-300 animate-pulse' : 'bg-slate-900 border-amber-500/40 text-amber-300'}`;
   }
-  if (specEl) {
-    specEl.textContent = ` (${rem}s)`;
+  if (mPill) {
+    mPill.classList.remove('hidden');
+    mPill.textContent = `⏱️ ${rem}s`;
+    mPill.className = `mb-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold shadow ${rem <= 10 ? 'bg-rose-500/90 border-rose-300 text-white animate-pulse' : 'bg-slate-900/95 border-amber-500/50 text-amber-300'}`;
   }
+  if (specEl) specEl.textContent = ` (${rem}s)`;
+  if (mSpecEl) mSpecEl.textContent = ` (${rem}s)`;
 }
 
 export function updateAllUI(state, handlers) {
@@ -156,20 +372,33 @@ export function updateAllUI(state, handlers) {
   // Room & Mode badges
   const roomBadge = document.getElementById('hud-room-code-pill');
   if (roomBadge && state.room) roomBadge.textContent = `Phòng ${state.room.code}`;
-  const modePill = document.getElementById('hud-mode-pill');
-  if (modePill) {
-    modePill.textContent = game.blitzMode ? '⚡ Nhanh 40th' : '🐢 Chuẩn 80th';
-  }
+  const mMacroRoom = document.getElementById('m-macro-room');
+  if (mMacroRoom && state.room) mMacroRoom.textContent = `Phòng ${state.room.code}`;
+  const mMenuRoom = document.getElementById('m-menu-room-code');
+  if (mMenuRoom && state.room) mMenuRoom.textContent = state.room.code;
 
-  // Connection badge
+  const modeStr = game.blitzMode ? '⚡ Nhanh 40th' : '🐢 Chuẩn 80th';
+  const modePill = document.getElementById('hud-mode-pill');
+  if (modePill) modePill.textContent = modeStr;
+  const mModePill = document.getElementById('m-macro-mode');
+  if (mModePill) mModePill.textContent = modeStr;
+
+  // Connection badge (Desktop & Mobile)
   const connEl = document.getElementById('hud-conn-badge');
   if (connEl) {
     connEl.textContent = state.connected ? '🟢 Online' : '🔴 Mất mạng';
     connEl.className = `text-[10px] px-1.5 py-0.5 rounded font-bold border ${state.connected ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border-rose-500/30'}`;
   }
+  const mConnDot = document.getElementById('m-hud-conn-dot');
+  if (mConnDot) {
+    mConnDot.className = `absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-slate-950 ${state.connected ? 'bg-emerald-400' : 'bg-rose-500 animate-pulse'}`;
+    mConnDot.title = state.connected ? 'Online' : 'Mất mạng';
+  }
 
-  document.getElementById('hud-prof-track').textContent =
-    `${me.avatar} ${me.profName} • ${me.track === 'OUTER' ? '🌟 Đường Cao Tốc Tự Do' : '🏙️ Vòng Xoáy Cơm Áo'}`;
+  const profTrackText = `${me.avatar} ${me.profName} • ${me.track === 'OUTER' ? '🌟 Đường Cao Tốc Tự Do' : '🏙️ Vòng Xoáy Cơm Áo'}`;
+  document.getElementById('hud-prof-track').textContent = profTrackText;
+  const mProfTrack = document.getElementById('m-hud-prof-track');
+  if (mProfTrack) mProfTrack.textContent = profTrackText;
 
   if (me.track === 'OUTER') {
     const targetDelta = game.fastTrackWinDelta || 50;
@@ -178,42 +407,87 @@ export function updateAllUI(state, handlers) {
     document.getElementById('hud-escape-label').textContent = `Đích Cao Tốc (+${targetDelta} tr P)`;
     document.getElementById('hud-escape-val').textContent = `+${gainP} / +${targetDelta} tr/th`;
     document.getElementById('hud-escape-bar').style.width = pct + '%';
+
+    const mEscLabel = document.getElementById('m-hud-escape-label');
+    const mEscVal = document.getElementById('m-hud-escape-val');
+    const mEscBar = document.getElementById('m-hud-escape-bar');
+    if (mEscLabel) mEscLabel.textContent = `Cao Tốc (+${targetDelta}tr P)`;
+    if (mEscVal) mEscVal.textContent = `+${gainP}/${targetDelta}tr`;
+    if (mEscBar) mEscBar.style.width = pct + '%';
   } else {
     document.getElementById('hud-escape-label').textContent = 'Thoát Hiểm (P / C)';
     document.getElementById('hud-escape-val').textContent = `${fin.escapeRatio}% (${fin.P} / ${fin.C} tr)`;
     document.getElementById('hud-escape-bar').style.width = Math.max(3, fin.escapeRatio) + '%';
+
+    const mEscLabel = document.getElementById('m-hud-escape-label');
+    const mEscVal = document.getElementById('m-hud-escape-val');
+    const mEscBar = document.getElementById('m-hud-escape-bar');
+    if (mEscLabel) mEscLabel.textContent = `Thoát Hiểm P/C (${fin.P}/${fin.C})`;
+    if (mEscVal) mEscVal.textContent = `${fin.escapeRatio}%`;
+    if (mEscBar) mEscBar.style.width = Math.max(3, fin.escapeRatio) + '%';
   }
 
   document.getElementById('hud-cash').textContent = me.cash.toFixed(1);
   document.getElementById('hud-savings').textContent = me.savings.toFixed(1);
+  const mCash = document.getElementById('m-hud-cash');
+  const mSav = document.getElementById('m-hud-savings');
+  if (mCash) mCash.textContent = me.cash.toFixed(1);
+  if (mSav) mSav.textContent = me.savings.toFixed(0);
 
   const cfEl = document.getElementById('hud-cf');
   cfEl.textContent = `${fin.CF >= 0 ? '+' : ''}${fin.CF.toFixed(1)} tr/th`;
   cfEl.className = `font-bold ${fin.CF >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+  const mCfEl = document.getElementById('m-hud-cf');
+  if (mCfEl) {
+    mCfEl.textContent = `${fin.CF >= 0 ? '+' : ''}${fin.CF.toFixed(1)}tr`;
+    mCfEl.className = `font-extrabold truncate ${fin.CF >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+  }
 
   const rwEl = document.getElementById('hud-runway');
   rwEl.textContent = me.track === 'OUTER' ? 'Tự Do' : `${fin.runway} tháng`;
   rwEl.className = `font-bold ${fin.runway >= 3 ? 'text-sky-300' : 'text-rose-400'}`;
+  const mRwEl = document.getElementById('m-hud-runway');
+  if (mRwEl) {
+    mRwEl.textContent = me.track === 'OUTER' ? 'Tự Do' : `${fin.runway} th`;
+    mRwEl.className = `font-extrabold truncate ${fin.runway >= 3 ? 'text-sky-300' : 'text-rose-400'}`;
+  }
 
   const shieldsVisual = '🛡️'.repeat(me.banLinh) + '🖤'.repeat(Math.max(0, me.maxBanLinh - me.banLinh));
   document.getElementById('hud-banlinh').textContent = `${shieldsVisual} ${me.banLinh}/${me.maxBanLinh}`;
+  const mBanLinh = document.getElementById('m-hud-banlinh');
+  if (mBanLinh) mBanLinh.textContent = `🛡️ ${me.banLinh}/${me.maxBanLinh}`;
 
   const monthsToTet = 12 - (me.paydayCount % 12);
   const monthStr = `Tháng ${me.paydayCount + 1} (Tết: ${monthsToTet}th)`;
   document.getElementById('hud-month').textContent = monthStr;
   const monthMinEl = document.getElementById('hud-month-min');
   if (monthMinEl) monthMinEl.textContent = monthStr;
+  const mMonthShort = document.getElementById('m-hud-month-short');
+  if (mMonthShort) mMonthShort.textContent = `Th${me.paydayCount + 1} • Tết ${monthsToTet}`;
+  const mMonthFull = document.getElementById('m-macro-month-full');
+  if (mMonthFull) mMonthFull.textContent = monthStr;
 
   const phaseNames = { BOM: '🌱 BƠM', NONG: '🔥 NÓNG', HUT: '🌪️ HÚT', LANH: '❄️ LẠNH' };
   const curPhaseKey = game.macroPhasesOrder[game.currentPhaseIdx];
   document.getElementById('hud-macro-phase').textContent = phaseNames[curPhaseKey];
   const phaseMinEl = document.getElementById('hud-macro-phase-min');
   if (phaseMinEl) phaseMinEl.textContent = phaseNames[curPhaseKey];
+  const mMacroShort = document.getElementById('m-hud-macro-short');
+  if (mMacroShort) mMacroShort.textContent = phaseNames[curPhaseKey];
 
   document.getElementById('hud-li').textContent = game.LI;
   document.getElementById('hud-ck').textContent = game.CK;
   document.getElementById('hud-gi').textContent = `${game.GI} (${getGoldPricePerChi(game)}tr)`;
   document.getElementById('hud-inf').textContent = `${game.M_pi.toFixed(2)}x • ${(game.lambda * 100).toFixed(2)}%`;
+
+  const mLi = document.getElementById('m-hud-li');
+  const mCk = document.getElementById('m-hud-ck');
+  const mGi = document.getElementById('m-hud-gi');
+  const mInf = document.getElementById('m-hud-inf');
+  if (mLi) mLi.textContent = game.LI;
+  if (mCk) mCk.textContent = game.CK;
+  if (mGi) mGi.textContent = `${game.GI} (${getGoldPricePerChi(game)}tr)`;
+  if (mInf) mInf.textContent = `${game.M_pi.toFixed(2)}x • ${(game.lambda * 100).toFixed(1)}%`;
 
   // Current tile info for local player
   const curTile = me.track === 'OUTER' ? OUTER_TRACK_TILES[me.pos] : INNER_TRACK_TILES[me.pos];
@@ -222,22 +496,31 @@ export function updateAllUI(state, handlers) {
   document.getElementById('cur-tile-name').textContent = `${curTile.icon} ${curTile.name}`;
   document.getElementById('cur-tile-desc').textContent = curTile.desc;
 
-  // Spectator Banner
+  // Spectator Banner (Fix inner pill div bug + sync mobile spectator pill)
   const specBar = document.getElementById('spectator-status-bar');
-  if (specBar && activeP) {
-    if (!isMyTurn && game.turnState !== 'GAME_OVER') {
-      const pa = game.pendingAction;
-      let actionTxt = 'đang tung xúc xắc';
-      if (pa?.type === 'DEAL') actionTxt = `đang xem thẻ "${pa.card.title}"`;
-      else if (pa?.type === 'DEAL_TRANSFER') actionTxt = 'đang chào bán kèo cho cả bàn!';
-      else if (pa?.type === 'DOODAD') actionTxt = 'đang xử lý Biến Cố Đời Thường';
-      else if (pa?.type === 'TEMPTATION') actionTxt = 'đang đối mặt Cám Dỗ Sĩ Diện';
-      else if (pa) actionTxt = 'đang thao tác quyết định';
-      specBar.innerHTML = `⏳ Lượt của <strong>${activeP.avatar} ${activeP.name}</strong> (${activeP.profName}) — ${actionTxt}<span id="spectator-timer-span" class="text-amber-300 font-bold"></span>`;
+  const mSpecBar = document.getElementById('m-spectator-bar');
+  const mSpecText = document.getElementById('m-spectator-text');
+  if (activeP && !isMyTurn && game.turnState !== 'GAME_OVER') {
+    const pa = game.pendingAction;
+    let actionTxt = 'đang tung xúc xắc';
+    if (pa?.type === 'DEAL') actionTxt = `đang xem "${pa.card.title}"`;
+    else if (pa?.type === 'DEAL_TRANSFER') actionTxt = 'đang chào bán kèo!';
+    else if (pa?.type === 'DOODAD') actionTxt = 'đang xử lý Biến Cố';
+    else if (pa?.type === 'TEMPTATION') actionTxt = 'đang gặp Cám Dỗ';
+    else if (pa) actionTxt = 'đang quyết định';
+
+    if (specBar) {
+      const inner = specBar.querySelector('div') || specBar;
+      inner.innerHTML = `⏳ Lượt của <strong>${activeP.avatar} ${activeP.name}</strong> (${activeP.profName}) — ${actionTxt}<span id="spectator-timer-span" class="text-amber-300 font-bold"></span>`;
       specBar.classList.remove('hidden');
-    } else {
-      specBar.classList.add('hidden');
     }
+    if (mSpecBar && mSpecText) {
+      mSpecText.innerHTML = `⏳ <strong>${activeP.avatar} ${activeP.name}</strong> ${actionTxt}`;
+      mSpecBar.classList.remove('hidden');
+    }
+  } else {
+    if (specBar) specBar.classList.add('hidden');
+    if (mSpecBar) mSpecBar.classList.add('hidden');
   }
 
   // Turn Badge & Roll Button
@@ -249,43 +532,72 @@ export function updateAllUI(state, handlers) {
 
   const rollBtn = document.getElementById('btn-roll-dice');
   const rollBtnMin = document.getElementById('btn-roll-dice-min');
+  const mRollBtn = document.getElementById('m-btn-roll-dice');
   const diceBox = document.getElementById('dice-box');
   const diceBoxMin = document.getElementById('dice-box-min');
+  const mDiceBox = document.getElementById('m-dice-box');
+
   if (!state.isAnimatingMove && game.lastRoll) {
     if (diceBox) diceBox.textContent = game.lastRoll;
     if (diceBoxMin) diceBoxMin.textContent = game.lastRoll;
+    if (mDiceBox) mDiceBox.textContent = game.lastRoll;
   }
 
   const canRollNow = isMyTurn && game.turnState === 'READY_TO_ROLL' && !state.isAnimatingMove;
   if (canRollNow) {
-    const label = me.skipTurns > 0 ? `NGHỈ LƯỢT (CÒN ${me.skipTurns})` : 'TUNG XÚC XẮC';
+    const label = me.skipTurns > 0 ? `NGHỈ (${me.skipTurns})` : 'TUNG XÚC XẮC';
+    const desktopLabel = me.skipTurns > 0 ? `NGHỈ LƯỢT (CÒN ${me.skipTurns})` : 'TUNG XÚC XẮC';
     [rollBtn, rollBtnMin].forEach(b => {
       if (!b) return;
       b.disabled = false;
       b.classList.remove('opacity-50', 'cursor-not-allowed');
-      b.textContent = label;
+      b.textContent = desktopLabel;
     });
+    if (mRollBtn) {
+      mRollBtn.disabled = false;
+      mRollBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      mRollBtn.textContent = label;
+    }
   } else {
-    const label = state.isAnimatingMove
+    const desktopLabel = state.isAnimatingMove
       ? 'ĐANG DI CHUYỂN...'
       : isMyTurn
         ? 'CHỜ XỬ LÝ...'
         : `${activeP?.avatar || '⏳'} LƯỢT ${activeP?.name?.slice(0, 10) || 'BẠN'}`;
+    const mobileLabel = state.isAnimatingMove
+      ? 'ĐANG ĐI...'
+      : isMyTurn
+        ? 'XỬ LÝ...'
+        : `${activeP?.avatar || '⏳'} ${activeP?.name?.slice(0, 8) || 'CHỜ'}`;
+
     [rollBtn, rollBtnMin].forEach(b => {
       if (!b) return;
       b.disabled = true;
       b.classList.add('opacity-50', 'cursor-not-allowed');
-      b.textContent = label;
+      b.textContent = desktopLabel;
     });
+    if (mRollBtn) {
+      mRollBtn.disabled = true;
+      mRollBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      mRollBtn.textContent = mobileLabel;
+    }
   }
 
+  const bonusTag = (me.sideHustleKitBonus || 0) > 0 ? ` • 🛠️+${me.sideHustleKitBonus}tr` : '';
+  const shText = `💼 Tay Trái: ${me.sideHustleActive ? `BẬT (${me.sideHustleMonths}/6th${bonusTag})` : `TẮT${bonusTag}`}`;
   const shBtn = document.getElementById('btn-side-hustle-quick');
   if (shBtn) {
-    const bonusTag = (me.sideHustleKitBonus || 0) > 0 ? ` • 🛠️+${me.sideHustleKitBonus}tr` : '';
-    shBtn.textContent = `💼 Tay Trái: ${me.sideHustleActive ? `BẬT (${me.sideHustleMonths}/6th${bonusTag})` : `TẮT${bonusTag}`}`;
+    shBtn.textContent = shText;
     shBtn.className = me.sideHustleActive
       ? 'px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold transition whitespace-nowrap'
       : 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-semibold transition whitespace-nowrap';
+  }
+  const mShBtn = document.getElementById('m-side-hustle-btn');
+  if (mShBtn) {
+    mShBtn.textContent = shText;
+    mShBtn.className = me.sideHustleActive
+      ? 'py-2 px-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold text-left truncate'
+      : 'py-2 px-2.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold text-left truncate';
   }
 
   updateTurnTimerUI(state);
@@ -358,12 +670,12 @@ export function renderRightPanel(state, handlers) {
           <span class="font-extrabold text-emerald-400 uppercase text-[11px]">2.1 Thu Nhập Hàng Tháng (I)</span>
           <span class="font-extrabold text-emerald-300 text-sm">${fin.I.toFixed(2)} tr</span>
         </div>
-        <div class="flex justify-between text-slate-300"><span>Lương cứng (L) ${p.unemployed ? '<em class="text-rose-400">(Thất nghiệp)</em>' : ''}</span><span class="font-bold text-white">${fin.L_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Nghề tay trái (T) ${p.sideHustleActive ? `<em class="text-emerald-400">(${p.sideHustleMonths}/6th)</em>` : '<em class="text-slate-500">(Tắt)</em>'}</span><span class="font-bold text-emerald-300">+${fin.T_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Lãi sổ tiết kiệm (${(game.sRate * 100).toFixed(2)}%)</span><span class="font-bold text-sky-300">+${fin.sS.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Cổ tức HOSE (D)</span><span class="font-bold text-sky-300">+${fin.D.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Cho thuê phòng / xe (R)</span><span class="font-bold text-sky-300">+${fin.R.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Lợi nhuận kinh doanh (B × ${game.f_t})</span><span class="font-bold text-sky-300">+${fin.B.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Lương cứng (L) ${p.unemployed ? '<em class="text-rose-400">(Thất nghiệp)</em>' : ''}</span><span class="font-bold text-white shrink-0">${fin.L_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Nghề tay trái (T) ${p.sideHustleActive ? `<em class="text-emerald-400">(${p.sideHustleMonths}/6th)</em>` : '<em class="text-slate-500">(Tắt)</em>'}</span><span class="font-bold text-emerald-300 shrink-0">+${fin.T_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Lãi sổ tiết kiệm (${(game.sRate * 100).toFixed(2)}%)</span><span class="font-bold text-sky-300 shrink-0">+${fin.sS.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Cổ tức HOSE (D)</span><span class="font-bold text-sky-300 shrink-0">+${fin.D.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Cho thuê phòng / xe (R)</span><span class="font-bold text-sky-300 shrink-0">+${fin.R.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Lợi nhuận kinh doanh (B × ${game.f_t})</span><span class="font-bold text-sky-300 shrink-0">+${fin.B.toFixed(2)} tr</span></div>
         <div class="pt-1 border-t border-slate-800 flex justify-between font-bold text-amber-300"><span>Thu nhập thụ động (P)</span><span>${fin.P.toFixed(2)} tr/th</span></div>
       </div>
 
@@ -372,33 +684,33 @@ export function renderRightPanel(state, handlers) {
           <span class="font-extrabold text-rose-400 uppercase text-[11px]">2.2 Chi Phí Hàng Tháng (C)</span>
           <span class="font-extrabold text-rose-300 text-sm">${fin.C.toFixed(2)} tr</span>
         </div>
-        <div class="flex justify-between text-slate-300"><span>Thuế & BH (X = ${(p.tau * 100).toFixed(1)}% + 5%·R)</span><span>-${fin.X.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Thuê nhà (H_thuê × M_π) ${p.hasinflationShield ? '<em class="text-emerald-400">(Có nhà)</em>' : ''}</span><span>-${fin.H_thue_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Ăn uống & sinh hoạt (A × M_π)</span><span>-${fin.A_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Hiếu hỉ (G × M_π)</span><span>-${fin.G_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Nuôi con (K • ${p.children.length} bé × ${getChildConfigForProf(p.profId).monthlyCost}tr)</span><span>-${fin.K.toFixed(2)} tr</span></div>
-        <div class="flex justify-between text-slate-300"><span>Chi phí nghề (V × M_π)</span><span>-${fin.V_eff.toFixed(2)} tr</span></div>
-        ${fin.parentsCare > 0 ? `<div class="flex justify-between text-rose-300"><span>Chăm bố mẹ ốm (${p.parentsSickMonths}th)</span><span>-${fin.parentsCare.toFixed(2)} tr</span></div>` : ''}
-        <div class="flex justify-between text-rose-300 font-semibold"><span>Lãi vay & Trả góp (Q)</span><span>-${fin.Q.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Thuế & BH (X = ${(p.tau * 100).toFixed(1)}% + 5%·R)</span><span class="shrink-0">-${fin.X.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Thuê nhà (H_thuê × M_π) ${p.hasinflationShield ? '<em class="text-emerald-400">(Có nhà)</em>' : ''}</span><span class="shrink-0">-${fin.H_thue_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Ăn uống & sinh hoạt (A × M_π)</span><span class="shrink-0">-${fin.A_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Hiếu hỉ (G × M_π)</span><span class="shrink-0">-${fin.G_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Nuôi con (K • ${p.children.length} bé × ${getChildConfigForProf(p.profId).monthlyCost}tr)</span><span class="shrink-0">-${fin.K.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Chi phí nghề (V × M_π)</span><span class="shrink-0">-${fin.V_eff.toFixed(2)} tr</span></div>
+        ${fin.parentsCare > 0 ? `<div class="flex justify-between gap-2 text-rose-300"><span>Chăm bố mẹ ốm (${p.parentsSickMonths}th)</span><span class="shrink-0">-${fin.parentsCare.toFixed(2)} tr</span></div>` : ''}
+        <div class="flex justify-between gap-2 text-rose-300 font-semibold"><span>Lãi vay & Trả góp (Q)</span><span class="shrink-0">-${fin.Q.toFixed(2)} tr</span></div>
       </div>
 
       <div class="p-3 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 border ${fin.isUnderwater ? 'border-rose-500 animate-pulse' : 'border-amber-500/30'} space-y-1.5">
-        <div class="flex justify-between items-center">
+        <div class="flex justify-between items-center gap-2">
           <span class="font-bold text-slate-300">Dòng tiền ròng (CF = I - C)</span>
-          <span class="text-base font-extrabold ${fin.CF >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fin.CF >= 0 ? '+' : ''}${fin.CF.toFixed(2)} tr/th</span>
+          <span class="text-base font-extrabold ${fin.CF >= 0 ? 'text-emerald-400' : 'text-rose-400'} shrink-0">${fin.CF >= 0 ? '+' : ''}${fin.CF.toFixed(2)} tr/th</span>
         </div>
-        <div class="flex justify-between text-[11px] text-slate-400">
+        <div class="flex justify-between text-[11px] text-slate-400 gap-2">
           <span>CF tối đa (Lương + Tay trái):</span>
-          <span class="font-bold ${fin.cfWithMaxSideHustle >= 0 ? 'text-sky-300' : 'text-rose-400'}">${fin.cfWithMaxSideHustle >= 0 ? '+' : ''}${fin.cfWithMaxSideHustle.toFixed(2)} tr/th</span>
+          <span class="font-bold shrink-0 ${fin.cfWithMaxSideHustle >= 0 ? 'text-sky-300' : 'text-rose-400'}">${fin.cfWithMaxSideHustle >= 0 ? '+' : ''}${fin.cfWithMaxSideHustle.toFixed(2)} tr/th</span>
         </div>
-        <div class="flex justify-between text-[11px] text-slate-400">
+        <div class="flex justify-between text-[11px] text-slate-400 gap-2">
           <span>Tài sản ròng / Điểm Tự Do:</span>
-          <span class="${fin.netWorth >= 0 ? 'text-amber-300' : 'text-rose-400'} font-bold">${fin.netWorth} tr / ${fin.freedomScore}đ</span>
+          <span class="${fin.netWorth >= 0 ? 'text-amber-300' : 'text-rose-400'} font-bold shrink-0">${fin.netWorth} tr / ${fin.freedomScore}đ</span>
         </div>
         ${fin.isUnderwater ? `
           <div class="mt-2 p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/60 space-y-1.5">
             <div class="text-[11px] font-extrabold text-rose-300">🚨 TÌNH THẾ UNDERWATER!</div>
-            <button id="btn-voluntary-bankrupt" class="w-full py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] shadow">
+            <button id="btn-voluntary-bankrupt" class="w-full py-2 sm:py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-[11px] shadow">
               💥 Nộp Đơn Phá Sản & Tái Cơ Cấu Nợ
             </button>
           </div>
@@ -419,11 +731,11 @@ export function renderRightPanel(state, handlers) {
           const curCf = +(((a.b_cf || 0) + (a.r_cf || 0) + (a.d_cf || 0)) * (game.yieldBoost || 1)).toFixed(2);
           return `
             <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
-              <div class="space-y-0.5">
-                <div class="font-bold text-white">${a.title}</div>
+              <div class="space-y-0.5 min-w-0">
+                <div class="font-bold text-white break-words">${a.title}</div>
                 <div class="text-[11px] text-slate-400">Mua: ${a.cost}tr • Thị giá: <strong class="text-amber-300">${mkt}tr</strong> ${debtAmt > 0 ? `(Ròng: ${netEq}tr)` : ''} • CF: <strong class="text-emerald-400">+${curCf}tr/th</strong></div>
               </div>
-              <button data-sell-uid="${a.uid}" ${!isMyTurn ? 'disabled title="Chỉ bán tài sản trong lượt của bạn"' : ''} class="px-2.5 py-1 rounded-lg ${isMyTurn ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} border border-amber-500/40 font-bold text-[11px] shrink-0">
+              <button data-sell-uid="${a.uid}" ${!isMyTurn ? 'disabled title="Chỉ bán tài sản trong lượt của bạn"' : ''} class="px-3 py-1.5 sm:py-1 rounded-lg ${isMyTurn ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} border border-amber-500/40 font-bold text-[11px] shrink-0">
                 Bán
               </button>
             </div>
@@ -441,15 +753,15 @@ export function renderRightPanel(state, handlers) {
               : `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">🔥 Thả nổi ${(d.currentEffRate * 100).toFixed(1)}%</span>`;
           }
           return `
-            <div class="p-2.5 rounded-xl bg-slate-900 border border-rose-500/20 flex items-center justify-between gap-2">
-              <div class="space-y-0.5">
+            <div class="p-2.5 rounded-xl bg-slate-900 border border-rose-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="space-y-0.5 min-w-0">
                 <div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-rose-200">${d.name}</span>${rateBadge}</div>
                 <div class="text-[11px] text-slate-400">Dư nợ: <strong class="text-white">${d.principal}tr</strong> • Lãi: <strong class="text-rose-400">-${mPay}tr/th</strong></div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                ${d.principal > 10 ? `<button data-pay-debt="${d.id}" data-part="10" class="px-2 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-bold text-[10px]">Trả 10tr (+1🛡️)</button>` : ''}
-                ${d.principal >= 40 ? `<button data-pay-debt="${d.id}" data-part="20" class="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-bold text-[10px]">Trả 20tr (+1🛡️)</button>` : ''}
-                <button data-pay-debt="${d.id}" data-part="" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Tất toán (+1🛡️)</button>
+              <div class="flex flex-wrap items-center gap-1 shrink-0">
+                ${d.principal > 10 ? `<button data-pay-debt="${d.id}" data-part="10" class="px-2 py-1.5 sm:py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 font-bold text-[10px]">Trả 10tr (+1🛡️)</button>` : ''}
+                ${d.principal >= 40 ? `<button data-pay-debt="${d.id}" data-part="20" class="px-2 py-1.5 sm:py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-bold text-[10px]">Trả 20tr (+1🛡️)</button>` : ''}
+                <button data-pay-debt="${d.id}" data-part="" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Tất toán (+1🛡️)</button>
               </div>
             </div>
           `;
@@ -506,8 +818,8 @@ export function renderRightPanel(state, handlers) {
         </div>
         <div class="text-[11px] text-slate-300">Giá: <strong>${getGoldPricePerChi(game)} tr/chỉ</strong> • Đang giữ: <strong>${p.goldChi} chỉ</strong></div>
         <div class="grid grid-cols-2 gap-2">
-          <button id="mkt-buy-gold" ${!isMyTurn ? 'disabled' : ''} class="py-1.5 rounded-xl ${isMyTurn ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs">+ Mua 1 chỉ</button>
-          <button id="mkt-sell-gold" ${!isMyTurn ? 'disabled' : ''} class="py-1.5 rounded-xl bg-slate-800 ${isMyTurn ? 'hover:bg-slate-700 text-amber-300 border-amber-500/40' : 'text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-xs">- Bán 1 chỉ</button>
+          <button id="mkt-buy-gold" ${!isMyTurn ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl ${isMyTurn ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs">+ Mua 1 chỉ</button>
+          <button id="mkt-sell-gold" ${!isMyTurn ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl bg-slate-800 ${isMyTurn ? 'hover:bg-slate-700 text-amber-300 border-amber-500/40' : 'text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-xs">- Bán 1 chỉ</button>
         </div>
       </div>
 
@@ -518,8 +830,8 @@ export function renderRightPanel(state, handlers) {
         </div>
         <div class="text-[11px] text-slate-300">Giá Bluechip: <strong>${(15 * game.CK / 100).toFixed(1)} tr/lô</strong> (+0,05 tr/th)</div>
         <div class="grid grid-cols-2 gap-2">
-          <button id="mkt-buy-stock" ${!isMyTurn ? 'disabled' : ''} class="py-1.5 rounded-xl ${isMyTurn ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs">+ Mua 1 lô</button>
-          <button id="mkt-sell-stock" ${!isMyTurn ? 'disabled' : ''} class="py-1.5 rounded-xl bg-slate-800 ${isMyTurn ? 'hover:bg-slate-700 text-emerald-300 border-emerald-500/40' : 'text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-xs">- Bán 1 lô</button>
+          <button id="mkt-buy-stock" ${!isMyTurn ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl ${isMyTurn ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs">+ Mua 1 lô</button>
+          <button id="mkt-sell-stock" ${!isMyTurn ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl bg-slate-800 ${isMyTurn ? 'hover:bg-slate-700 text-emerald-300 border-emerald-500/40' : 'text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-xs">- Bán 1 lô</button>
         </div>
       </div>
 
@@ -530,15 +842,15 @@ export function renderRightPanel(state, handlers) {
         </div>
         <div class="text-[11px] text-slate-200">Đã dùng ưu đãi: <strong class="text-amber-300">${Math.min(2, p.promoLoanCount || 0)}/2</strong> • Dư nợ NH: <strong class="text-rose-300">${(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0).toFixed(1)} tr</strong></div>
         <div class="grid grid-cols-4 gap-1">
-          <button data-mkt-borrow="10" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+10tr</button>
-          <button data-mkt-borrow="50" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+50tr</button>
-          <button data-mkt-borrow="100" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+100tr</button>
-          <button data-mkt-borrow="200" class="py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px]">+200tr</button>
+          <button data-mkt-borrow="10" class="py-2 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+10tr</button>
+          <button data-mkt-borrow="50" class="py-2 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+50tr</button>
+          <button data-mkt-borrow="100" class="py-2 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+100tr</button>
+          <button data-mkt-borrow="200" class="py-2 sm:py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px]">+200tr</button>
         </div>
         <div class="grid grid-cols-3 gap-1 pt-1">
-          <button data-mkt-repay="10" class="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Trả 10tr</button>
-          <button data-mkt-repay="50" class="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Trả 50tr</button>
-          <button data-mkt-repay="99999" class="py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-extrabold text-[11px]">Trả Hết</button>
+          <button data-mkt-repay="10" class="py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Trả 10tr</button>
+          <button data-mkt-repay="50" class="py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">Trả 50tr</button>
+          <button data-mkt-repay="99999" class="py-2 sm:py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-extrabold text-[11px]">Trả Hết</button>
         </div>
       </div>
 
@@ -548,8 +860,8 @@ export function renderRightPanel(state, handlers) {
           <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${(game.sRate * 100).toFixed(2)}%/th</span>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <button id="mkt-sav-dep" class="py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs">Gửi +10 tr</button>
-          <button id="mkt-sav-wd" class="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 font-bold text-xs">Rút +10 tr</button>
+          <button id="mkt-sav-dep" class="py-2 sm:py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs">Gửi +10 tr</button>
+          <button id="mkt-sav-wd" class="py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 font-bold text-xs">Rút +10 tr</button>
         </div>
       </div>
 
@@ -558,7 +870,7 @@ export function renderRightPanel(state, handlers) {
           <span class="font-extrabold text-purple-400 text-xs">💼 Nghề Tay Trái (T)</span>
           <span class="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">+${p.T_potential} tr/th</span>
         </div>
-        <button id="mkt-toggle-sh" class="w-full py-1.5 rounded-xl ${p.sideHustleActive ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-purple-500 text-slate-950'} font-extrabold text-xs">
+        <button id="mkt-toggle-sh" class="w-full py-2 sm:py-1.5 rounded-xl ${p.sideHustleActive ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-purple-500 text-slate-950'} font-extrabold text-xs">
           ${p.sideHustleActive ? '⏸️ Tạm nghỉ Nghề Tay Trái' : `▶️ Bật Nghề Tay Trái (+${p.T_potential} tr/th)`}
         </button>
       </div>
@@ -586,7 +898,6 @@ export function initChatUI(handlers) {
   const toggleBtn = document.getElementById('chat-toggle-btn');
   const closeBtn = document.getElementById('chat-close-btn');
   const drawer = document.getElementById('chat-drawer');
-  const unreadBadge = document.getElementById('chat-unread-badge');
   const inputEl = document.getElementById('chat-input');
   const sendBtn = document.getElementById('chat-send-btn');
 
@@ -611,14 +922,19 @@ export function initChatUI(handlers) {
   const setChatDrawerOpen = (open) => {
     chatOpen = open;
     drawer?.classList.toggle('hidden', !chatOpen);
-    if (chatOpen && unreadBadge) {
-      unreadBadge.textContent = '0';
-      unreadBadge.classList.add('hidden');
-    }
+    if (chatOpen) markChatRead();
   };
 
   if (toggleBtn) toggleBtn.onclick = () => setChatDrawerOpen(!chatOpen);
-  if (closeBtn) closeBtn.onclick = () => setChatDrawerOpen(false);
+  if (closeBtn) {
+    closeBtn.onclick = () => {
+      if (document.body.classList.contains('mobile-ui')) {
+        closeMobileSheet();
+      } else {
+        setChatDrawerOpen(false);
+      }
+    };
+  }
 
   const submitChat = () => {
     const val = inputEl?.value?.trim();
@@ -639,7 +955,6 @@ export function initChatUI(handlers) {
 
 export function appendChatMessage(msg) {
   const list = document.getElementById('chat-messages-list');
-  const unreadBadge = document.getElementById('chat-unread-badge');
   if (!list) return;
   const item = document.createElement('div');
   if (msg.system) {
@@ -652,10 +967,16 @@ export function appendChatMessage(msg) {
   list.appendChild(item);
   list.scrollTop = list.scrollHeight;
 
-  if (!chatOpen && unreadBadge) {
-    const cur = Number(unreadBadge.textContent || 0) + 1;
-    unreadBadge.textContent = String(cur);
-    unreadBadge.classList.remove('hidden');
+  const chatVisibleMobile = document.body.classList.contains('mobile-ui') && activeMobileSheet === 'chat';
+  const chatVisibleDesktop = !document.body.classList.contains('mobile-ui') && chatOpen;
+  if (!chatVisibleMobile && !chatVisibleDesktop) {
+    ['chat-unread-badge', 'm-chat-unread-badge'].forEach(id => {
+      const badge = document.getElementById(id);
+      if (!badge) return;
+      const cur = Number(badge.textContent || 0) + 1;
+      badge.textContent = String(cur);
+      badge.classList.remove('hidden');
+    });
   }
 }
 

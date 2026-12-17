@@ -65,7 +65,25 @@ async function runTests() {
     const rHealth = await fetch(`${baseUrl}/health`);
     const healthJson = await rHealth.json();
     assert.strictEqual(healthJson.ok, true, '/health ok: true');
-    console.log('✅ 1. HTTP static routes & /offline & /health verified.');
+
+    const rPhone = await fetch(`${baseUrl}/phone`);
+    assert.strictEqual(rPhone.status, 200, 'GET /phone should return 200');
+    const htmlPhone = await rPhone.text();
+    assert.ok(htmlPhone.includes('iPhone 16 Pro'), 'Phone model showcase HTML present');
+
+    const rMobile = await fetch(`${baseUrl}/mobile`);
+    assert.strictEqual(rMobile.status, 200, 'GET /mobile should return 200');
+
+    const rManifest = await fetch(`${baseUrl}/manifest.json`);
+    assert.strictEqual(rManifest.status, 200, 'GET /manifest.json should return 200');
+    const manifestJson = await rManifest.json();
+    assert.strictEqual(manifestJson.short_name, 'Vòng Xoáy 3D', 'Manifest short_name present');
+
+    const rIcon = await fetch(`${baseUrl}/assets/icon.svg`);
+    assert.strictEqual(rIcon.status, 200, 'GET /assets/icon.svg should return 200');
+    const svgText = await rIcon.text();
+    assert.ok(svgText.includes('<svg'), 'SVG icon returned');
+    console.log('✅ 1. HTTP static routes, /offline, /health, /phone, /mobile, /manifest.json & /assets/icon.svg verified.');
 
     // 2. Connect Client A & B, Create Room, Join, Select Professions, Start Match
     const clientA = ioc(baseUrl, { transports: ['websocket'] });
@@ -232,7 +250,31 @@ async function runTests() {
     clientB2.disconnect();
     await timerSrv.close();
 
-    console.log('\n🎉 ALL 8 MULTIPLAYER SMOKE TEST SUITES PASSED!');
+    // 9. Quick Solo (1 Human + 3 Bot AI, No Turn Timer) Flow Verification
+    const soloCli = ioc(baseUrl, { transports: ['websocket'] });
+    await waitForEvent(soloCli, 'connect');
+    const soloCreate = await emitAck(soloCli, 'room:create', { playerName: 'Phát Mobile', profId: 'driver' });
+    assert.strictEqual(soloCreate.ok, true);
+    const soloSet = await emitAck(soloCli, 'room:update_settings', {
+      blitzMode: true,
+      fillWithBots: true,
+      maxPlayers: 4,
+      turnTimerSec: 0,
+      allowCrossProfTransfer: true
+    });
+    assert.strictEqual(soloSet.ok, true);
+    const pSoloSync = waitForEvent(soloCli, 'game:state_sync', d => d.game && d.game.players.length === 4);
+    const soloStart = await emitAck(soloCli, 'room:start_game');
+    assert.strictEqual(soloStart.ok, true);
+    const soloSync = await pSoloSync;
+    assert.strictEqual(soloSync.game.players.length, 4);
+    assert.strictEqual(soloSync.game.players.filter(p => !p.isHuman).length, 3);
+    assert.strictEqual(soloSync.game.blitzMode, true);
+    assert.strictEqual(soloSync.turnDeadlineAt, null);
+    soloCli.disconnect();
+    console.log('✅ 9. Quick Solo 1 Human vs 3 Bot AI (Blitz, unlimited timer) verified.');
+
+    console.log('\n🎉 ALL 9 MULTIPLAYER & SMARTPHONE SMOKE TEST SUITES PASSED!');
   } finally {
     await srv.close();
   }

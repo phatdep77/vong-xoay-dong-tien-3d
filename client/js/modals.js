@@ -17,6 +17,7 @@ let activeModalSignature = null;
 
 export function openModal(htmlContent, signature = null) {
   activeModalSignature = signature;
+  document.getElementById('mobile-macro-popover')?.classList.add('hidden');
   const backdrop = document.getElementById('modal-backdrop');
   const body = document.getElementById('modal-body');
   body.innerHTML = htmlContent;
@@ -162,11 +163,11 @@ function showDriverRerollModal(me, pa, handlers, sig) {
       </span>
       <h2 class="text-xl font-extrabold text-white">Bạn vừa tung được <span class="text-amber-300 text-2xl">${pa.roll}</span> nút!</h2>
       <p class="text-xs text-slate-300">Mỗi 6 tháng bạn được đặc quyền tung lại xúc xắc 1 lần nếu muốn né ô xấu phía trước.</p>
-      <div class="flex justify-center gap-3 pt-2">
-        <button id="btn-reroll-dice" class="px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-extrabold text-xs">
+      <div class="flex flex-wrap justify-center gap-2.5 pt-2">
+        <button id="btn-reroll-dice" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-extrabold text-xs">
           🔄 Tung Lại Xúc Xắc (Hồi chiêu 6 tháng)
         </button>
-        <button id="btn-keep-dice" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        <button id="btn-keep-dice" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
           👣 Đi ${pa.roll} bước ngay
         </button>
       </div>
@@ -216,7 +217,7 @@ function showDealModal(game, p, pa, handlers, sig) {
 
   openModal(`
     <div class="space-y-3.5">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full border ${isBig ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-sky-500/20 text-sky-300 border-sky-400/40'}">
           ${isBig ? '🏢 THẺ CƠ HỘI LỚN (VỐN DÀY)' : '🌱 THẺ CƠ HỘI NHỎ (VỐN ÍT)'}
         </span>
@@ -236,9 +237,9 @@ function showDealModal(game, p, pa, handlers, sig) {
           <div class="text-base font-extrabold text-emerald-400">${card.assetType === 'side_hustle' ? `+${(card.bonusT || 1.0).toFixed(1)} tr/th (${p.T_potential} → ${+(p.T_potential + (card.bonusT || 1.0)).toFixed(1)} tr/th)` : `+${deltaCF} tr/tháng`}</div>
         </div>
         ${isStock ? `
-          <div class="col-span-2 flex items-center justify-between pt-1.5 border-t border-slate-800">
+          <div class="col-span-2 flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-800">
             <span class="text-slate-300 font-semibold">Chọn số lô (Tối đa ${card.maxLots || 6}):</span>
-            <div class="flex gap-1">
+            <div class="flex flex-wrap gap-1">
               ${[1, 2, 3, 4, 5, 6].slice(0, card.maxLots || 6).map(n => `
                 <button data-lots-btn="${n}" class="px-2.5 py-1 rounded-lg ${n === selectedLots ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'} font-bold text-xs border border-slate-700">${n} lô</button>
               `).join('')}
@@ -265,24 +266,24 @@ function showDealModal(game, p, pa, handlers, sig) {
 
       <!-- Vay Ngân Hàng ngay trong thẻ Cơ Hội -->
       <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
           <span class="font-extrabold text-amber-300">🏦 Vay Ngân Hàng (${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%)</span>
           <span class="text-[11px] text-slate-300">Đang nợ NH: <strong class="text-rose-300">${(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0)} tr</strong></span>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <div class="flex items-center gap-1">
+          <div class="flex flex-wrap items-center gap-1">
             <button data-borrow-btn="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 10tr</button>
             <button data-borrow-btn="20" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 20tr</button>
             <button data-borrow-btn="50" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 50tr</button>
             <button data-borrow-btn="100" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 100tr</button>
           </div>
           ${missingForCash > 0 ? `
-            <button id="btn-deal-autoborrow-cash" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow">
+            <button id="btn-deal-autoborrow-cash" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow">
               ⚡ Vay Bù ${missingForCash}tr & Mua Đứt
             </button>
           ` : ''}
           ${card.canLoan && missingForDown > 0 ? `
-            <button id="btn-deal-autoborrow-loan" class="px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-[11px] shadow">
+            <button id="btn-deal-autoborrow-loan" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-[11px] shadow">
               ⚡ Vay Bù Cọc ${missingForDown}tr & Thế Chấp
             </button>
           ` : ''}
@@ -292,18 +293,18 @@ function showDealModal(game, p, pa, handlers, sig) {
       <!-- Tính năng Online: Chào bán / Chuyển nhượng kèo cho người chơi khác -->
       ${allowTransfer ? `
         <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 space-y-2 text-xs">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
             <span class="font-extrabold text-emerald-300">🤝 Chào Bán Kèo Cho Bạn Chơi (Môi giới 15 giây)</span>
             <span class="text-[11px] text-slate-300">Phí tối đa: ${maxFee} tr</span>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button data-fee-preset="0" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Tặng 0tr</button>
-            <button data-fee-preset="5" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 5tr</button>
-            ${maxFee >= 10 ? `<button data-fee-preset="10" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 10tr</button>` : ''}
+            <button data-fee-preset="0" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Tặng 0tr</button>
+            <button data-fee-preset="5" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 5tr</button>
+            ${maxFee >= 10 ? `<button data-fee-preset="10" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 10tr</button>` : ''}
             <div class="flex items-center gap-1 ml-auto">
-              <input id="deal-transfer-fee-input" type="number" min="0" max="${maxFee}" step="1" value="5" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-center" />
+              <input id="deal-transfer-fee-input" type="number" min="0" max="${maxFee}" step="1" value="5" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-center text-base sm:text-xs" />
               <span class="text-slate-400">tr</span>
-              <button id="btn-offer-transfer" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow">
+              <button id="btn-offer-transfer" class="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow">
                 📣 Rao Bán Kèo
               </button>
             </div>
@@ -312,15 +313,15 @@ function showDealModal(game, p, pa, handlers, sig) {
       ` : ''}
 
       <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-        <button id="btn-deal-pass" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+        <button id="btn-deal-pass" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
           Bỏ qua (Nhường lượt)
         </button>
         ${(card.canLoan || isStock) ? `
-          <button id="btn-deal-buy-loan" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
+          <button id="btn-deal-buy-loan" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
             🏦 ${isStock ? `Mua Margin 50% (${downCost} tr)` : `Mua Vay Thế Chấp (${downCost} tr)`}
           </button>
         ` : ''}
-        <button id="btn-deal-buy-cash" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        <button id="btn-deal-buy-cash" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
           💰 ${p.cash >= totalCashCost ? `Mua Đứt (${totalCashCost} tr)` : `Vay Bù ${missingForCash}tr & Mua Ngay`}
         </button>
       </div>
@@ -404,7 +405,7 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
 
   openModal(`
     <div class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/50">
           🤝 KÈO CHUYỂN NHƯỢNG TỪ ${pa.sellerAvatar} ${pa.sellerName.toUpperCase()}
         </span>
@@ -431,16 +432,16 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
       ` : ''}
 
       <div class="flex flex-wrap justify-end gap-2 pt-1">
-        <button id="btn-decline-transfer" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+        <button id="btn-decline-transfer" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
           Bỏ qua
         </button>
         ${(!profRestricted && (card.canLoan || isStock)) ? `
-          <button id="btn-claim-loan" class="px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
+          <button id="btn-claim-loan" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
             🏦 Chốt Kèo Thế Chấp (${totalLoan} tr)
           </button>
         ` : ''}
         ${!profRestricted ? `
-          <button id="btn-claim-cash" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+          <button id="btn-claim-cash" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
             🤝 Chốt Kèo Mua Đứt (${totalCash} tr)
           </button>
         ` : ''}
@@ -580,12 +581,12 @@ function showSchoolChoiceModal(game, p, pa, handlers, sig) {
       <p class="text-sm text-slate-200 leading-relaxed">
         Bé đã tròn 24 tháng tuổi (Trường tư thục ngốn khoảng <strong>${privPct}%</strong> dòng tiền dư hiện tại của bạn):
       </p>
-      <div class="grid grid-cols-2 gap-3 pt-2">
-        <button id="btn-school-public" class="p-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left transition">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+        <button id="btn-school-public" class="min-h-[40px] p-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left transition">
           <div class="font-extrabold text-emerald-400 text-sm">🏫 Trường Công Lập</div>
           <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.publicSchoolAdd} tr/tháng</strong> (Tổng bé: <strong>${+(baseC + cfg.publicSchoolAdd).toFixed(1)} tr/th</strong>).</div>
         </button>
-        <button id="btn-school-private" class="p-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-left transition">
+        <button id="btn-school-private" class="min-h-[40px] p-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-left transition">
           <div class="font-extrabold text-amber-300 text-sm">🌟 Trường Tư Thục / Quốc Tế</div>
           <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.privateSchoolAdd} tr/tháng</strong> (Tổng bé: <strong>${+(baseC + cfg.privateSchoolAdd).toFixed(1)} tr/th</strong>).</div>
         </button>
@@ -606,15 +607,15 @@ function showBankTileModal(game, p, handlers, sig) {
     : p.debts.map(d => {
         const mPay = getDebtMonthlyPayment(p, d, game);
         return `
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs gap-2">
-            <div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs gap-2">
+            <div class="min-w-0">
               <div class="font-bold text-white">${d.name}</div>
               <div class="text-slate-400">Gốc: <strong class="text-amber-300">${d.principal} tr</strong> • Trả hàng tháng: <strong class="text-rose-400">-${mPay} tr/th</strong></div>
             </div>
-            <div class="flex gap-1 shrink-0">
-              ${d.principal >= 20 ? `<button data-bank-paydebt="${d.id}" data-part="10" class="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold text-[11px]">Trả 10tr (+1🛡️)</button>` : ''}
-              ${d.principal >= 60 ? `<button data-bank-paydebt="${d.id}" data-part="50" class="px-2 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold text-[11px]">Trả 50tr (+1🛡️)</button>` : ''}
-              <button data-bank-paydebt="${d.id}" data-part="" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[11px]">Tất toán (+1🛡️)</button>
+            <div class="flex flex-wrap gap-1 shrink-0">
+              ${d.principal >= 20 ? `<button data-bank-paydebt="${d.id}" data-part="10" class="px-2 py-1.5 sm:py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold text-[11px]">Trả 10tr (+1🛡️)</button>` : ''}
+              ${d.principal >= 60 ? `<button data-bank-paydebt="${d.id}" data-part="50" class="px-2 py-1.5 sm:py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold text-[11px]">Trả 50tr (+1🛡️)</button>` : ''}
+              <button data-bank-paydebt="${d.id}" data-part="" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[11px]">Tất toán (+1🛡️)</button>
             </div>
           </div>
         `;
@@ -622,7 +623,7 @@ function showBankTileModal(game, p, handlers, sig) {
 
   openModal(`
     <div class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40">
           🏦 Ô NGÂN HÀNG • VAY VỐN & TẤT TOÁN NỢ (+1 🛡️ KHIÊN)
         </span>
@@ -630,7 +631,7 @@ function showBankTileModal(game, p, handlers, sig) {
       </div>
 
       <div class="p-3.5 rounded-2xl bg-slate-900/95 border border-amber-500/40 space-y-2.5 text-xs">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
           <span class="font-extrabold text-amber-300">1. Vay Ngân Hàng (${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%)</span>
           <span class="text-rose-300 font-bold">Đang vay: ${curLoanAmt} tr (-${bankLoan ? getDebtMonthlyPayment(p, bankLoan, game) : 0} tr/th)</span>
         </div>
@@ -688,12 +689,12 @@ function showPawnShopModal(game, p, handlers, sig) {
         const netEq = getAssetNetEquity(p, a, game);
         const cash60 = +(netEq * 0.60).toFixed(1);
         return `
-          <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs gap-2">
-            <div>
+          <div class="flex flex-wrap items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs gap-2">
+            <div class="min-w-0">
               <div class="font-bold text-white">${a.title}</div>
               <div class="text-slate-400">Thị giá: ${mkt}tr ${debtAmt > 0 ? `• Nợ: -${debtAmt}tr` : ''} → Ròng: <strong class="text-sky-300">${netEq}tr</strong> • Cầm nhận: <strong class="text-amber-300">+${cash60}tr</strong></div>
             </div>
-            <button data-pawn-uid="${a.uid}" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shrink-0">Cầm ngay</button>
+            <button data-pawn-uid="${a.uid}" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold shrink-0">Cầm ngay</button>
           </div>
         `;
       }).join('');
@@ -805,7 +806,7 @@ function showFastTrackEscapeModal(game, pa, handlers, sig) {
 function showUnderwaterBankruptcyModal(pa, handlers, sig) {
   openModal(`
     <div class="space-y-4">
-      <div class="flex items-center justify-between">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/50">
           💥 TUYÊN BỐ PHÁ SẢN • TÌNH THẾ UNDERWATER
         </span>
@@ -845,13 +846,13 @@ function showFastTrackPurchaseModal(game, p, pa, handlers, sig) {
       </span>
       <h2 class="text-xl font-extrabold text-white">${tile.icon} ${tile.name}</h2>
       <p class="text-sm text-slate-200 leading-relaxed">${tile.desc}</p>
-      <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs flex justify-between">
+      <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs flex flex-wrap justify-between gap-1.5">
         <span>Vốn yêu cầu: <strong class="text-amber-300">${effCost} tr</strong> ${!pa.isDream ? `(Dòng tiền: +${cfAdd} tr/th)` : ''}</span>
         <span>Tiền mặt hiện có: <strong class="text-emerald-400">${p.cash} tr</strong></span>
       </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button id="btn-ft-skip" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Bỏ qua</button>
-        <button id="btn-ft-buy" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+      <div class="flex flex-wrap justify-end gap-2 pt-2">
+        <button id="btn-ft-skip" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Bỏ qua</button>
+        <button id="btn-ft-buy" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
           ${pa.isDream ? '🏆 MUA GIẤC MƠ & CHIẾN THẮNG!' : `Đầu tư ngay (-${effCost} tr)`}
         </button>
       </div>

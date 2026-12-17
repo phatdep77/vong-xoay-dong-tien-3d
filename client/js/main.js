@@ -4,7 +4,9 @@ import {
   playStepPathAnimation,
   spawn3DEmojiReaction,
   setCameraMode,
-  toggleUltraHD
+  cycleCameraMode,
+  toggleUltraHD,
+  setGraphicsPreset
 } from './board3d.js';
 import { playTone, toggleAudio, playDealOfferSound, playChatPing, playVictoryFanfare } from './audio.js';
 import { renderLobbyAndWaitingRoom, showLobbyError, updateLobbyConnectionStatus } from './lobby.js';
@@ -14,9 +16,11 @@ import {
   openNewbieTutorialModal,
   openRulesModal,
   openMonteCarloModal,
-  isModalOpen
+  isModalOpen,
+  closeModal
 } from './modals.js';
 import {
+  updateLayoutMode,
   syncHudAndSidebarPositions,
   toggleTopHud,
   toggleLeftSidebar,
@@ -30,13 +34,69 @@ import {
   showGameToast,
   initChatUI,
   appendChatMessage,
-  renderChatHistory
+  renderChatHistory,
+  initMobileSheets,
+  toggleMobileSheet,
+  closeMobileSheet,
+  toggleMobileMacroPopover,
+  closeMobileMacroPopover,
+  copyTextWithFeedback
 } from './ui.js';
 
 const STORAGE_SESS_KEY = 'vxdt_online_session_v1';
 
 const urlParams = new URLSearchParams(window.location.search);
 const prefillRoom = (urlParams.get('room') || '').trim().toUpperCase().slice(0, 6);
+const forceMobileParam = urlParams.get('mobile') === '1' || urlParams.get('embed') === 'phone';
+if (forceMobileParam) {
+  window.__VXDT_FORCE_MOBILE__ = true;
+}
+
+function clampSafeInset(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function applySafeAreaOverrides(data = {}) {
+  const rootStyle = document.documentElement.style;
+  const map = [
+    ['st', '--safe-top'],
+    ['sb', '--safe-bottom'],
+    ['sl', '--safe-left'],
+    ['sr', '--safe-right']
+  ];
+  map.forEach(([key, cssVar]) => {
+    if (data[key] === undefined || data[key] === null || data[key] === '') return;
+    const clamped = clampSafeInset(data[key]);
+    if (clamped !== null) {
+      rootStyle.setProperty(cssVar, `${clamped}px`);
+    }
+  });
+}
+
+if (urlParams.get('embed') === 'phone') {
+  document.addEventListener('DOMContentLoaded', () => {
+    document.body.classList.add('embed-phone');
+  });
+  applySafeAreaOverrides({
+    st: urlParams.get('st'),
+    sb: urlParams.get('sb'),
+    sl: urlParams.get('sl'),
+    sr: urlParams.get('sr')
+  });
+}
+
+window.addEventListener('message', (e) => {
+  if (e.origin !== window.location.origin) return;
+  const msg = e.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'vxdt:setGpu' && msg.preset) {
+    setGraphicsPreset(msg.preset, { persist: false });
+  } else if (msg.type === 'vxdt:safeArea') {
+    applySafeAreaOverrides(msg);
+  }
+});
 
 const state = {
   connected: false,
@@ -48,7 +108,9 @@ const state = {
   isAnimatingMove: false,
   gameSpeed: 1,
   prefillRoomCode: prefillRoom,
-  preferredProf: 'office'
+  preferredProf: 'office',
+  quickStarting: false,
+  quickBlitz: false
 };
 
 function getSavedSession() {
@@ -84,18 +146,87 @@ function setGameSpeed(spd) {
   state.gameSpeed = spd;
   [1, 2, 4, 8].forEach(k => {
     const btn = document.getElementById('spd-' + k);
-    if (!btn) return;
-    btn.className = k === spd
-      ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-slate-950 transition shadow'
-      : 'px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white transition';
+    if (btn) {
+      btn.className = k === spd
+        ? 'px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-slate-950 transition shadow'
+        : 'px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white transition';
+    }
   });
+  document.querySelectorAll('[data-m-spd]').forEach(btn => {
+    const k = Number(btn.getAttribute('data-m-spd'));
+    btn.className = k === spd
+      ? 'py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 shadow transition'
+      : 'py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+  });
+}
+
+function syncAudioButtons(on) {
+  const deskBtn = document.getElementById('btn-audio-toggle');
+  if (deskBtn) deskBtn.textContent = on ? '🔊' : '🔇';
+  const mQuick = document.getElementById('m-quick-audio-btn');
+  if (mQuick) mQuick.textContent = on ? '🔊' : '🔇';
+  const mMenu = document.getElementById('m-menu-audio-btn');
+  if (mMenu) mMenu.textContent = on ? '🔊 Âm thanh: BẬT' : '🔇 Âm thanh: TẮT';
 }
 
 const socket = window.io();
 
+function emitWithAck(event, payload) {
+  return new Promise((resolve) => {
+    socket.emit(event, payload, (res) => resolve(res));
+  });
+}
+
 const handlers = {
   getSavedSession,
   clearSavedSession,
+
+  quickSolo: async ({ playerName, profId, blitzMode }) => {
+    if (state.quickStarting) return;
+    if (!socket.connected) {
+      return showLobbyError('Đang kết nối tới server, vui lòng đợi vài giây cho đèn chuyển xanh rồi bấm lại nhé!');
+    }
+    state.quickStarting = true;
+    state.preferredProf = profId;
+    renderEverything();
+
+    try {
+      const createRes = await emitWithAck('room:create', { playerName, profId });
+      if (!createRes?.ok) {
+        state.quickStarting = false;
+        renderEverything();
+        return showLobbyError(createRes?.error || 'Không tạo được bàn chơi.');
+      }
+      state.myPlayerId = createRes.playerId;
+      state.playerToken = createRes.playerToken;
+      state.room = createRes.room;
+      saveSession(createRes.roomCode, createRes.playerId, createRes.playerToken);
+
+      const setRes = await emitWithAck('room:update_settings', {
+        blitzMode: !!blitzMode,
+        fillWithBots: true,
+        maxPlayers: 4,
+        turnTimerSec: 0,
+        allowCrossProfTransfer: true
+      });
+      if (!setRes?.ok) {
+        state.quickStarting = false;
+        renderEverything();
+        return showLobbyError(setRes?.error || 'Không thiết lập được chế độ chơi nhanh.');
+      }
+
+      const startRes = await emitWithAck('room:start_game', {});
+      if (!startRes?.ok) {
+        state.quickStarting = false;
+        renderEverything();
+        return showLobbyError(startRes?.error || 'Không bắt đầu được ván đấu.');
+      }
+    } catch (err) {
+      state.quickStarting = false;
+      renderEverything();
+      showLobbyError('Có lỗi kết nối khi khởi tạo bàn chơi nhanh.');
+    }
+  },
 
   createRoom: ({ playerName, profId }) => {
     if (!socket.connected) {
@@ -172,6 +303,8 @@ const handlers = {
   },
 
   leaveRoom: () => {
+    closeMobileSheet();
+    closeMobileMacroPopover();
     socket.emit('room:leave', {}, () => {
       clearSavedSession();
       state.room = null;
@@ -179,11 +312,14 @@ const handlers = {
       state.myPlayerId = null;
       state.playerToken = null;
       state.turnDeadlineAt = null;
+      state.quickStarting = false;
       renderEverything();
     });
   },
 
   rollDice: () => {
+    closeMobileSheet();
+    closeMobileMacroPopover();
     socket.emit('game:roll_dice', {});
   },
 
@@ -241,6 +377,9 @@ const handlers = {
 };
 
 function renderEverything() {
+  if (state.room && state.room.status === 'PLAYING') {
+    state.quickStarting = false;
+  }
   renderLobbyAndWaitingRoom(state, handlers);
   if (state.game && state.room && state.room.status !== 'LOBBY') {
     if (!state.isAnimatingMove) {
@@ -278,6 +417,7 @@ socket.on('disconnect', () => {
 socket.on('room:state', (room) => {
   const wasLobby = state.room?.status === 'LOBBY';
   state.room = room;
+  if (room.status === 'PLAYING') state.quickStarting = false;
   if (room.turnDeadlineAt !== undefined) state.turnDeadlineAt = room.turnDeadlineAt;
   if (wasLobby && room.status === 'PLAYING') {
     renderChatHistory(room.chat || []);
@@ -300,28 +440,34 @@ socket.on('game:move_animation', (anim) => {
   state.isAnimatingMove = true;
   const diceBox = document.getElementById('dice-box');
   const diceBoxMin = document.getElementById('dice-box-min');
+  const mDiceBox = document.getElementById('m-dice-box');
   const diceFaces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
   if (state.gameSpeed < 8) {
     diceBox?.classList.add('dice-rolling');
     diceBoxMin?.classList.add('dice-rolling');
+    mDiceBox?.classList.add('dice-rolling');
     let ticks = 0;
     const t = setInterval(() => {
       ticks++;
       const f = diceFaces[Math.floor(Math.random() * 6)];
       if (diceBox) diceBox.textContent = f;
       if (diceBoxMin) diceBoxMin.textContent = f;
+      if (mDiceBox) mDiceBox.textContent = f;
       if (ticks >= 4) {
         clearInterval(t);
         diceBox?.classList.remove('dice-rolling');
         diceBoxMin?.classList.remove('dice-rolling');
+        mDiceBox?.classList.remove('dice-rolling');
         if (diceBox) diceBox.textContent = anim.roll;
         if (diceBoxMin) diceBoxMin.textContent = anim.roll;
+        if (mDiceBox) mDiceBox.textContent = anim.roll;
       }
     }, 35);
   } else {
     if (diceBox) diceBox.textContent = anim.roll;
     if (diceBoxMin) diceBoxMin.textContent = anim.roll;
+    if (mDiceBox) mDiceBox.textContent = anim.roll;
   }
 
   playTone(620, 0.14, 'triangle');
@@ -372,7 +518,7 @@ socket.on('error:toast', (msg) => {
   showGameToast(`⚠️ ${msg}`, 'rose');
 });
 
-// Local countdown ticker every second
+// Local countdown ticker
 setInterval(() => {
   if (state.game && state.turnDeadlineAt) {
     updateTurnTimerUI(state);
@@ -384,22 +530,24 @@ setInterval(() => {
 
 // Bind static HUD controls on boot
 window.addEventListener('load', () => {
+  if (urlParams.get('embed') === 'phone') {
+    document.body.classList.add('embed-phone');
+  }
+  updateLayoutMode();
   init3DScene();
   setGameSpeed(1);
   initChatUI(handlers);
+  initMobileSheets();
 
+  // Desktop HUD buttons
   document.getElementById('btn-newbie-guide')?.addEventListener('click', openNewbieTutorialModal);
   document.getElementById('btn-gdd-rules')?.addEventListener('click', openRulesModal);
   document.getElementById('btn-sim-1000')?.addEventListener('click', openMonteCarloModal);
   document.getElementById('btn-hd-toggle')?.addEventListener('click', () => {
-    const on = toggleUltraHD();
-    const btn = document.getElementById('btn-hd-toggle');
-    if (btn) btn.textContent = on ? '✨ 3D: Ultra HD' : '🖥️ 3D: Chuẩn';
+    toggleUltraHD();
   });
   document.getElementById('btn-audio-toggle')?.addEventListener('click', () => {
-    const on = toggleAudio();
-    const btn = document.getElementById('btn-audio-toggle');
-    if (btn) btn.textContent = on ? '🔊' : '🔇';
+    syncAudioButtons(toggleAudio());
   });
   document.getElementById('btn-collapse-top-hud')?.addEventListener('click', toggleTopHud);
   document.getElementById('btn-expand-top-hud')?.addEventListener('click', toggleTopHud);
@@ -431,17 +579,95 @@ window.addEventListener('load', () => {
     document.getElementById('cam-' + mode)?.addEventListener('click', () => setCameraMode(mode));
   });
 
+  // Mobile Bottom Bar & Quick FABs
+  document.getElementById('m-nav-ledger')?.addEventListener('click', () => toggleMobileSheet('ledger'));
+  document.getElementById('m-nav-board')?.addEventListener('click', () => toggleMobileSheet('board'));
+  document.getElementById('m-nav-chat')?.addEventListener('click', () => toggleMobileSheet('chat'));
+  document.getElementById('m-nav-menu')?.addEventListener('click', () => toggleMobileSheet('menu'));
+  document.getElementById('m-btn-roll-dice')?.addEventListener('click', handlers.rollDice);
+  document.getElementById('m-btn-macro-popover')?.addEventListener('click', toggleMobileMacroPopover);
+
+  document.getElementById('m-quick-cam-btn')?.addEventListener('click', () => {
+    const next = cycleCameraMode();
+    const names = { iso: '🎥 Camera: Toàn Cảnh', follow: '🏃 Camera: Theo Chân', top: '🗺️ Camera: Bản Đồ' };
+    showGameToast(names[next] || 'Đổi góc nhìn', 'amber');
+  });
+  document.getElementById('m-quick-audio-btn')?.addEventListener('click', () => {
+    syncAudioButtons(toggleAudio());
+  });
+
+  // Mobile Menu & Macro Copy / Settings
+  const copyRoomCode = () => {
+    if (!state.room?.code) return;
+    copyTextWithFeedback(state.room.code, () => showGameToast(`📋 Đã chép mã phòng ${state.room.code}!`, 'emerald'));
+  };
+  const copyInviteLink = () => {
+    if (!state.room?.code) return;
+    const url = `${window.location.origin}/?room=${state.room.code}`;
+    copyTextWithFeedback(url, () => showGameToast('🔗 Đã chép link mời bạn bè!', 'emerald'));
+  };
+  document.getElementById('m-macro-copy-code')?.addEventListener('click', copyRoomCode);
+  document.getElementById('m-btn-copy-code')?.addEventListener('click', copyRoomCode);
+  document.getElementById('m-btn-copy-link')?.addEventListener('click', copyInviteLink);
+
+  document.querySelectorAll('[data-m-cam]').forEach(btn => {
+    btn.addEventListener('click', () => setCameraMode(btn.getAttribute('data-m-cam')));
+  });
+  document.querySelectorAll('[data-m-gpu]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const preset = setGraphicsPreset(btn.getAttribute('data-m-gpu'));
+      showGameToast(`⚙️ Đồ họa: ${preset.label}`, 'amber');
+    });
+  });
+  document.querySelectorAll('[data-m-spd]').forEach(btn => {
+    btn.addEventListener('click', () => setGameSpeed(Number(btn.getAttribute('data-m-spd'))));
+  });
+
+  document.getElementById('m-side-hustle-btn')?.addEventListener('click', handlers.toggleSideHustle);
+  document.getElementById('m-menu-audio-btn')?.addEventListener('click', () => {
+    syncAudioButtons(toggleAudio());
+  });
+  document.getElementById('m-menu-guide-btn')?.addEventListener('click', () => {
+    closeMobileSheet();
+    openNewbieTutorialModal();
+  });
+  document.getElementById('m-menu-rules-btn')?.addEventListener('click', () => {
+    closeMobileSheet();
+    openRulesModal();
+  });
+  document.getElementById('m-menu-sim-btn')?.addEventListener('click', () => {
+    closeMobileSheet();
+    openMonteCarloModal();
+  });
+  document.getElementById('m-menu-leave-btn')?.addEventListener('click', handlers.leaveRoom);
+
+  // Close local-only modal when clicking backdrop
+  document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (!state.game?.pendingAction && state.game?.turnState !== 'GAME_OVER') {
+      closeModal();
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.code === 'Escape' && !isModalOpen()) {
+      closeMobileSheet();
+      closeMobileMacroPopover();
+      return;
+    }
     if (e.code === 'Space' && state.game && state.room?.status === 'PLAYING' && !isModalOpen()) {
       e.preventDefault();
       handlers.rollDice();
     }
   });
 
-  syncHudAndSidebarPositions();
-  window.addEventListener('resize', syncHudAndSidebarPositions);
+  const onViewportResize = () => {
+    updateLayoutMode();
+    syncHudAndSidebarPositions();
+  };
+  window.addEventListener('resize', onViewportResize);
   if (typeof ResizeObserver !== 'undefined') {
     const hdr = document.getElementById('top-hud-header');
     if (hdr) new ResizeObserver(() => syncHudAndSidebarPositions()).observe(hdr);

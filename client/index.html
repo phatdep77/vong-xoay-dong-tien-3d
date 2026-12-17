@@ -2,7 +2,15 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vòng Xoáy 3D" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="apple-touch-icon" href="/assets/icon.svg" />
   <title>VÒNG XOÁY ĐỒNG TIỀN 3D — Online Multiplayer</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -11,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
-<body class="w-screen h-screen relative select-none">
+<body class="app-viewport relative select-none">
 
   <!-- 3D WebGL Viewport (Always renders in background) -->
   <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
@@ -19,23 +27,23 @@
   <!-- Banner Toast Container -->
   <div id="banner-toast-container"></div>
 
-  <!-- Tooltip 3D Hover -->
-  <div id="tile-tooltip" class="hidden fixed z-30 pointer-events-none px-3 py-2 rounded-xl glass-panel text-xs shadow-2xl border border-amber-400/40 max-w-xs">
+  <!-- Tooltip 3D Hover / Tap -->
+  <div id="tile-tooltip" class="hidden fixed z-30 pointer-events-none px-3 py-2 rounded-xl glass-panel text-xs shadow-2xl border border-amber-400/40 max-w-[240px] sm:max-w-xs">
     <div id="tt-title" class="font-bold text-amber-300 text-sm"></div>
     <div id="tt-track" class="text-[11px] text-slate-400 mb-1"></div>
     <div id="tt-desc" class="text-slate-200 leading-snug"></div>
   </div>
 
   <!-- LOBBY OVERLAY (Tạo / Vào phòng) -->
-  <div id="lobby-overlay" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="glass-panel rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-amber-400/35 max-h-[92vh] overflow-y-auto">
+  <div id="lobby-overlay" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4">
+    <div class="glass-panel rounded-3xl max-w-3xl w-full p-3.5 sm:p-6 shadow-2xl border border-amber-400/35 max-h-[94dvh] overflow-y-auto">
       <div id="lobby-card-body"></div>
     </div>
   </div>
 
   <!-- WAITING ROOM OVERLAY (Phòng chờ chọn nghề & cài đặt ván) -->
-  <div id="waiting-room-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="glass-panel rounded-3xl max-w-4xl w-full p-5 sm:p-6 shadow-2xl border border-amber-400/35 max-h-[92vh] overflow-y-auto">
+  <div id="waiting-room-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4">
+    <div class="glass-panel rounded-3xl max-w-4xl w-full p-3.5 sm:p-6 shadow-2xl border border-amber-400/35 max-h-[94dvh] overflow-y-auto">
       <div id="waiting-room-body"></div>
     </div>
   </div>
@@ -43,7 +51,7 @@
   <!-- IN-GAME HUD ROOT -->
   <div id="game-hud-root" class="hidden">
 
-    <!-- TOP HUD BAR -->
+    <!-- DESKTOP TOP HUD BAR -->
     <header id="top-hud-header" class="absolute top-0 left-0 right-0 z-30 p-2 pointer-events-none flex flex-wrap items-center justify-between gap-1.5">
       <!-- Thanh số 1 (LUÔN HIỆN) -->
       <div id="top-hud-left-card" class="glass-panel rounded-2xl px-2.5 py-1.5 pointer-events-auto flex flex-wrap items-center gap-2 shadow-xl">
@@ -151,7 +159,103 @@
       </div>
     </header>
 
-    <!-- Nút mở lại 2 sidebar -->
+    <!-- MOBILE COMPACT TOP HUD -->
+    <header id="mobile-top-hud" class="mobile-only fixed top-0 left-0 right-0 z-30 pointer-events-none">
+      <div id="mobile-top-hud-inner" class="glass-panel rounded-2xl px-2.5 py-1.5 pointer-events-auto shadow-xl border border-amber-500/25 flex flex-col gap-1.5">
+        <!-- Row 1: Mini logo + Escape bar + Macro pill -->
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="relative shrink-0">
+            <div class="w-7 h-7 rounded-lg gold-gradient flex items-center justify-center font-black text-slate-950 text-sm shadow">₫</div>
+            <span id="m-hud-conn-dot" class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-950" title="Online"></span>
+          </div>
+
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1 text-[10px] font-bold leading-tight mb-0.5">
+              <span id="m-hud-escape-label" class="text-emerald-300 truncate">Thoát Hiểm (P/C)</span>
+              <span id="m-hud-escape-val" class="text-white font-extrabold shrink-0">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div id="m-hud-escape-bar" class="h-full emerald-gradient transition-all duration-500" style="width: 3%"></div>
+            </div>
+          </div>
+
+          <button id="m-btn-macro-popover" type="button" class="shrink-0 px-2 py-1 rounded-xl bg-slate-800/95 hover:bg-slate-700 border border-amber-500/40 text-left flex items-center gap-1.5">
+            <div class="leading-tight">
+              <div id="m-hud-month-short" class="text-[10px] font-extrabold text-amber-300">Th1</div>
+              <div id="m-hud-macro-short" class="text-[9px] font-bold text-emerald-400">🌱 BƠM</div>
+            </div>
+            <span class="text-[10px] text-amber-300 font-bold">▾</span>
+          </button>
+        </div>
+
+        <!-- Row 2: 4 Core Metrics -->
+        <div id="mobile-top-metrics-row" class="grid grid-cols-4 gap-1 text-[10px]">
+          <div class="px-1.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 min-w-0">
+            <div class="text-[9px] text-slate-400 truncate">💵 Tiền mặt</div>
+            <div class="font-extrabold text-amber-300 truncate"><span id="m-hud-cash">0.0</span>tr</div>
+            <div class="text-[8px] text-sky-300/80 truncate">TK: <span id="m-hud-savings">0</span>tr</div>
+          </div>
+          <div class="px-1.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 min-w-0">
+            <div class="text-[9px] text-slate-400 truncate">💰 Dư/tháng</div>
+            <div id="m-hud-cf" class="font-extrabold text-emerald-400 truncate">+0.0tr</div>
+          </div>
+          <div class="px-1.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 min-w-0">
+            <div class="text-[9px] text-slate-400 truncate">🛟 Dự phòng</div>
+            <div id="m-hud-runway" class="font-extrabold text-sky-300 truncate">0 th</div>
+          </div>
+          <div class="px-1.5 py-1 rounded-xl bg-slate-900/90 border border-slate-800 min-w-0">
+            <div class="text-[9px] text-slate-400 truncate">🛡️ Khiên</div>
+            <div id="m-hud-banlinh" class="font-extrabold text-rose-300 truncate">2/3</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Macro Popover -->
+      <div id="mobile-macro-popover" class="hidden mt-1.5 glass-panel rounded-2xl p-3 pointer-events-auto shadow-2xl border border-amber-400/40 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span id="m-macro-room" class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 font-extrabold text-[11px]">Phòng ------</span>
+            <button id="m-macro-copy-code" type="button" class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-bold">📋 Copy</button>
+          </div>
+          <span id="m-macro-mode" class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">🐢 Chuẩn 80th</span>
+        </div>
+        <div id="m-macro-month-full" class="text-[11px] font-extrabold text-amber-300">Tháng 1 (Tết: 12th)</div>
+        <div class="grid grid-cols-4 gap-1.5 text-center text-[10px]">
+          <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800">
+            <div class="text-slate-400">Đất (LI)</div>
+            <div id="m-hud-li" class="font-extrabold text-orange-300">100</div>
+          </div>
+          <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800">
+            <div class="text-slate-400">CK (HOSE)</div>
+            <div id="m-hud-ck" class="font-extrabold text-emerald-300">100</div>
+          </div>
+          <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800">
+            <div class="text-slate-400">Vàng (GI)</div>
+            <div id="m-hud-gi" class="font-extrabold text-yellow-300">100</div>
+          </div>
+          <div class="p-1.5 rounded-xl bg-slate-900 border border-slate-800">
+            <div class="text-slate-400">Lạm phát/λ</div>
+            <div id="m-hud-inf" class="font-extrabold text-rose-300">1.00x</div>
+          </div>
+        </div>
+        <div id="m-hud-prof-track" class="text-[11px] text-slate-300 font-medium pt-0.5">Đang tải...</div>
+      </div>
+
+      <!-- Mobile Spectator Bar -->
+      <div id="m-spectator-bar" class="hidden mt-1.5 flex justify-center pointer-events-none">
+        <div class="glass-panel rounded-full px-3 py-1 border border-amber-400/40 text-[11px] text-slate-200 shadow-lg max-w-[92vw] truncate">
+          <span id="m-spectator-text"></span><span id="m-spectator-timer-span" class="text-amber-300 font-bold"></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MOBILE QUICK FLOATING BUTTONS (Top-Right under Top HUD) -->
+    <div id="mobile-quick-fabs" class="mobile-only-flex fixed right-2.5 z-20 flex-col gap-1.5 pointer-events-auto">
+      <button id="m-quick-cam-btn" type="button" title="Đổi góc nhìn Camera" class="w-9 h-9 rounded-full glass-panel border border-amber-400/40 text-amber-300 flex items-center justify-center text-base shadow-lg active:scale-90 transition">🎥</button>
+      <button id="m-quick-audio-btn" type="button" title="Bật / tắt âm thanh" class="w-9 h-9 rounded-full glass-panel border border-slate-600 text-slate-200 flex items-center justify-center text-base shadow-lg active:scale-90 transition">🔊</button>
+    </div>
+
+    <!-- Nút mở lại 2 sidebar (Desktop) -->
     <button id="btn-reopen-left" class="hidden fixed top-36 xl:top-20 left-2.5 z-30 px-3 py-2 rounded-xl glass-panel border border-amber-400/50 text-amber-300 hover:bg-slate-800 text-xs font-extrabold shadow-2xl transition">
       ▶ 🏆 Mở Bảng Xếp Hạng & Lượt
     </button>
@@ -159,8 +263,12 @@
       ◀ 📊 Mở Báo Cáo Tài Chính
     </button>
 
-    <!-- LEFT SIDEBAR -->
+    <!-- LEFT SIDEBAR (Desktop) / BOARD BOTTOM SHEET (Mobile) -->
     <aside id="left-sidebar-panel" class="absolute top-36 xl:top-20 left-2 bottom-14 z-20 w-56 sm:w-64 xl:w-72 pointer-events-none flex flex-col gap-1.5 transition-all duration-200">
+      <div class="sheet-drag-handle mobile-only-flex" data-sheet-handle="board">
+        <span></span>
+        <button type="button" class="sheet-close-x" data-close-sheet aria-label="Đóng">✕</button>
+      </div>
       <div class="glass-panel rounded-2xl p-2.5 pointer-events-auto shadow-xl">
         <div class="flex items-center justify-between mb-1.5 gap-1">
           <div class="flex items-center gap-1">
@@ -198,9 +306,13 @@
       </div>
     </aside>
 
-    <!-- RIGHT SIDEBAR -->
+    <!-- RIGHT SIDEBAR (Desktop) / LEDGER BOTTOM SHEET (Mobile) -->
     <aside id="right-sidebar-panel" class="absolute top-36 xl:top-20 right-2 bottom-2 z-20 w-72 sm:w-80 xl:w-96 pointer-events-none flex flex-col transition-all duration-200">
       <div class="glass-panel rounded-2xl p-2.5 pointer-events-auto shadow-2xl flex-1 flex flex-col min-h-0 border border-amber-500/25">
+        <div class="sheet-drag-handle mobile-only-flex" data-sheet-handle="ledger">
+          <span></span>
+          <button type="button" class="sheet-close-x" data-close-sheet aria-label="Đóng">✕</button>
+        </div>
         <div class="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-800">
           <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">📊 Báo Cáo Tài Chính & Cân Đối</span>
           <div class="flex items-center gap-1">
@@ -221,12 +333,15 @@
       </div>
     </aside>
 
-    <!-- CHAT & REACTION LAUNCHER (Bottom-Left) -->
-    <div class="fixed bottom-2 left-2 z-30 flex flex-col items-start gap-2 pointer-events-none">
+    <!-- CHAT & REACTION LAUNCHER (Desktop Bottom-Left / Mobile Chat Bottom Sheet) -->
+    <div id="chat-launcher-wrap" class="fixed bottom-2 left-2 z-30 flex flex-col items-start gap-2 pointer-events-none">
       <div id="chat-drawer" class="hidden glass-panel rounded-2xl p-2.5 w-72 sm:w-80 pointer-events-auto shadow-2xl border border-amber-400/40 flex flex-col gap-2">
+        <div class="sheet-drag-handle mobile-only-flex" data-sheet-handle="chat">
+          <span></span>
+        </div>
         <div class="flex items-center justify-between border-b border-slate-800 pb-1">
           <span class="text-xs font-extrabold text-amber-300">💬 Chat & Biểu Cảm Bàn Chơi</span>
-          <button id="chat-close-btn" class="text-slate-400 hover:text-white text-xs font-bold">✕</button>
+          <button id="chat-close-btn" class="text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5">✕</button>
         </div>
         <div id="chat-emoji-bar" class="flex items-center justify-between gap-1"></div>
         <div id="chat-messages-list" class="h-36 overflow-y-auto space-y-1.5 pr-1"></div>
@@ -242,7 +357,7 @@
       </button>
     </div>
 
-    <!-- BOTTOM DICE DOCK -->
+    <!-- DESKTOP BOTTOM DICE DOCK -->
     <footer id="bottom-dice-footer" class="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center">
       <div id="dice-dock-minimized" class="hidden glass-panel rounded-2xl px-3.5 py-2 pointer-events-auto flex items-center gap-2.5 shadow-2xl border border-amber-500/40">
         <div id="dice-box-min" class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black text-2xl flex items-center justify-center shadow-lg border-2 border-amber-200">🎲</div>
@@ -278,11 +393,110 @@
         </div>
       </div>
     </footer>
+
+    <!-- MOBILE BOTTOM THUMB BAR (5 Slots) -->
+    <nav id="mobile-bottom-bar" class="mobile-only fixed bottom-0 left-0 right-0 z-30 glass-panel border-t border-amber-500/25 shadow-2xl">
+      <div class="grid grid-cols-[1fr_1fr_auto_1fr_1fr] items-end gap-1">
+        <button id="m-nav-ledger" type="button" class="m-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-slate-300 hover:text-amber-300 transition active:scale-95">
+          <span class="text-base leading-none">📒</span>
+          <span class="text-[10px] font-bold mt-0.5">Sổ</span>
+        </button>
+
+        <button id="m-nav-board" type="button" class="m-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-slate-300 hover:text-amber-300 transition active:scale-95">
+          <span class="text-base leading-none">🏆</span>
+          <span class="text-[10px] font-bold mt-0.5">Bàn</span>
+        </button>
+
+        <div class="flex flex-col items-center -mt-4 px-0.5">
+          <span id="m-turn-timer-pill" class="hidden mb-1 px-2 py-0.5 rounded-full border text-[10px] font-extrabold shadow">⏱️ 45s</span>
+          <div class="flex items-center gap-1.5">
+            <div id="m-dice-box" class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 font-black text-xl flex items-center justify-center shadow-lg border-2 border-amber-200 shrink-0">🎲</div>
+            <button id="m-btn-roll-dice" type="button" class="dice-glow min-w-[112px] h-[52px] px-3.5 rounded-2xl gold-gradient hover:brightness-110 text-slate-950 font-extrabold text-xs tracking-wide shadow-xl border border-amber-200/70 transition active:scale-95 whitespace-nowrap">
+              TUNG XÚC XẮC
+            </button>
+          </div>
+        </div>
+
+        <button id="m-nav-chat" type="button" class="m-nav-btn relative flex flex-col items-center justify-center py-1 rounded-xl text-slate-300 hover:text-amber-300 transition active:scale-95">
+          <span class="text-base leading-none">💬</span>
+          <span class="text-[10px] font-bold mt-0.5">Chat</span>
+          <span id="m-chat-unread-badge" class="hidden absolute top-0.5 right-3 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black leading-tight">0</span>
+        </button>
+
+        <button id="m-nav-menu" type="button" class="m-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-slate-300 hover:text-amber-300 transition active:scale-95">
+          <span class="text-base leading-none">⚙️</span>
+          <span class="text-[10px] font-bold mt-0.5">Thêm</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- MOBILE BOTTOM SHEET BACKDROP -->
+    <div id="mobile-sheet-backdrop" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-[2px]"></div>
+
+    <!-- MOBILE MENU BOTTOM SHEET -->
+    <div id="mobile-menu-sheet" class="mobile-only glass-panel p-3.5 space-y-3 border-t border-amber-400/35 shadow-2xl overflow-y-auto">
+      <div class="sheet-drag-handle mobile-only-flex" data-sheet-handle="menu">
+        <span></span>
+        <button type="button" class="sheet-close-x" data-close-sheet aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+        <div>
+          <div class="text-[10px] text-slate-400 uppercase font-bold">Mã phòng trực tuyến</div>
+          <div id="m-menu-room-code" class="text-lg font-black tracking-widest text-amber-300">------</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="m-btn-copy-code" type="button" class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold">📋 Copy Mã</button>
+          <button id="m-btn-copy-link" type="button" class="px-2.5 py-1.5 rounded-xl bg-sky-500/20 text-sky-300 border border-sky-500/40 text-xs font-bold">🔗 Copy Link</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-bold uppercase text-slate-400">🎥 Góc nhìn bàn cờ 3D</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-m-cam="iso" class="py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-amber-500 text-slate-950">🎥 Toàn Cảnh</button>
+          <button type="button" data-m-cam="follow" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">🏃 Theo Chân</button>
+          <button type="button" data-m-cam="top" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">🗺️ Bản Đồ</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-bold uppercase text-slate-400">⚙️ Cấu hình GPU Smartphone</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" data-m-gpu="eco" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">🔋 Tiết kiệm</button>
+          <button type="button" data-m-gpu="mobile" class="py-1.5 px-2 rounded-lg text-[11px] font-extrabold bg-amber-500 text-slate-950">📱 Chuẩn</button>
+          <button type="button" data-m-gpu="ultra" class="py-1.5 px-2 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">✨ Ultra HD</button>
+        </div>
+        <div id="m-gpu-spec-label" class="text-[10px] text-slate-400">📱 Chuẩn Mobile — ~80 MB • DPR ≤1.5x • Bóng 1K</div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-bold uppercase text-slate-400">🏃 Tốc độ nhảy quân cờ</div>
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" data-m-spd="1" class="py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950">1x</button>
+          <button type="button" data-m-spd="2" class="py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">2x</button>
+          <button type="button" data-m-spd="4" class="py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">4x</button>
+          <button type="button" data-m-spd="8" class="py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">⚡Max</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="m-side-hustle-btn" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold text-left truncate">💼 Tay Trái: TẮT</button>
+        <button id="m-menu-audio-btn" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold">🔊 Âm thanh: BẬT</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+        <button id="m-menu-guide-btn" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-xs font-extrabold">🎓 Tân Thủ</button>
+        <button id="m-menu-rules-btn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 text-slate-200 border border-slate-600 text-xs font-bold">📖 Luật GDD</button>
+        <button id="m-menu-sim-btn" type="button" class="py-2.5 px-3 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-bold">📊 Kiểm Thử AI</button>
+        <button id="m-menu-leave-btn" type="button" class="py-2.5 px-3 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 text-xs font-extrabold">🚪 Thoát Phòng</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL OVERLAY -->
-  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div id="modal-card" class="glass-panel rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-amber-400/30 max-h-[90vh] overflow-y-auto">
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="modal-card" class="glass-panel rounded-t-3xl sm:rounded-3xl rounded-b-none sm:rounded-b-3xl max-w-xl w-full p-4 sm:p-6 shadow-2xl border border-amber-400/30 max-h-[86dvh] sm:max-h-[90vh] overflow-y-auto">
       <div id="modal-body"></div>
     </div>
   </div>

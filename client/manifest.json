@@ -1,0 +1,20 @@
+{
+  "name": "Vòng Xoáy Đồng Tiền 3D",
+  "short_name": "Vòng Xoáy 3D",
+  "description": "Board game tài chính 3D thuần Việt — Chơi Online 2–4 người hoặc đấu Bot AI trên điện thoại",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "vi",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
