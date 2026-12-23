@@ -2,7 +2,14 @@ import assert from 'assert';
 import { io as ioc } from 'socket.io-client';
 import { createAppServer } from '../server/index.js';
 import { PROFESSIONS, SMALL_DEALS_DECK } from '../shared/constants.js';
-import { checkImmediateRatRaceEscape, createPlayer, createGameState } from '../server/gameEngine.js';
+import {
+  checkImmediateRatRaceEscape,
+  createPlayer,
+  createGameState,
+  adjustSavingsForPlayer,
+  toggleSideHustleForPlayer,
+  processPayday
+} from '../server/gameEngine.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -271,10 +278,89 @@ async function runTests() {
     assert.strictEqual(soloSync.game.players.filter(p => !p.isHuman).length, 3);
     assert.strictEqual(soloSync.game.blitzMode, true);
     assert.strictEqual(soloSync.turnDeadlineAt, null);
-    soloCli.disconnect();
     console.log('✅ 9. Quick Solo 1 Human vs 3 Bot AI (Blitz, unlimited timer) verified.');
 
-    console.log('\n🎉 ALL 9 MULTIPLAYER & SMARTPHONE SMOKE TEST SUITES PASSED!');
+    // 10. Custom/Decimal Savings & Side Hustle 6-Month Progress Verification
+    const savGame = createGameState([
+      { id: 'sav1', name: 'TestSav', profId: 'teacher', isHuman: true },
+      { id: 'sav2', name: 'Bot', profId: 'office', isHuman: false }
+    ], { blitzMode: false });
+    const savP = savGame.players[0];
+    const initCash = savP.cash;
+    const initSav = savP.savings;
+    // Reject invalid amounts
+    assert.strictEqual(adjustSavingsForPlayer(savGame, savP, 'DEPOSIT', 0).ok, false);
+    assert.strictEqual(adjustSavingsForPlayer(savGame, savP, 'DEPOSIT', -5).ok, false);
+    assert.strictEqual(adjustSavingsForPlayer(savGame, savP, 'DEPOSIT', 0.01).ok, false);
+    // Exact decimal deposit & withdraw (CF-sized small amount)
+    const depSmall = adjustSavingsForPlayer(savGame, savP, 'DEPOSIT', 0.5);
+    assert.strictEqual(depSmall.ok, true);
+    assert.strictEqual(depSmall.amount, 0.5);
+    assert.strictEqual(savP.cash, +(initCash - 0.5).toFixed(1));
+    assert.strictEqual(savP.savings, +(initSav + 0.5).toFixed(1));
+    const wdSmall = adjustSavingsForPlayer(savGame, savP, 'WITHDRAW', 1.5);
+    assert.strictEqual(wdSmall.ok, true);
+    assert.strictEqual(wdSmall.amount, 1.5);
+    assert.strictEqual(savP.cash, +(initCash + 1.0).toFixed(1));
+    assert.strictEqual(savP.savings, +(initSav - 1.0).toFixed(1));
+    // Clamp over max cash / max savings
+    const depClamp = adjustSavingsForPlayer(savGame, savP, 'DEPOSIT', 9999);
+    assert.strictEqual(depClamp.ok, true);
+    assert.strictEqual(savP.cash, 0);
+    const wdClamp = adjustSavingsForPlayer(savGame, savP, 'WITHDRAW', 9999);
+    assert.strictEqual(wdClamp.ok, true);
+    assert.strictEqual(savP.savings, 0);
+
+    // Side Hustle 6-month progression & burnout reset
+    savP.cash = 100;
+    assert.strictEqual(savP.sideHustleMonths, 0);
+    assert.strictEqual(toggleSideHustleForPlayer(savGame, 'sav1').ok, true);
+    assert.strictEqual(savP.sideHustleActive, true);
+    processPayday(savGame, savP);
+    assert.strictEqual(savP.sideHustleMonths, 1);
+    // Pause and verify next payday resets months to 0
+    toggleSideHustleForPlayer(savGame, 'sav1');
+    assert.strictEqual(savP.sideHustleActive, false);
+    processPayday(savGame, savP);
+    assert.strictEqual(savP.sideHustleMonths, 0);
+    // Re-enable and run 6 paydays -> burnout resets to 0, sideHustleActive=false, skipTurns>=1
+    toggleSideHustleForPlayer(savGame, 'sav1');
+    for (let i = 1; i <= 5; i++) {
+      processPayday(savGame, savP);
+      assert.strictEqual(savP.sideHustleMonths, i);
+      assert.strictEqual(savP.sideHustleActive, true);
+    }
+    const prevSkip = savP.skipTurns;
+    processPayday(savGame, savP);
+    assert.strictEqual(savP.sideHustleMonths, 0);
+    assert.strictEqual(savP.sideHustleActive, false);
+    assert.strictEqual(savP.skipTurns, prevSkip + 1);
+
+    // Socket round-trip for decimal savings & side hustle sync
+    const myPid = soloCreate.playerId;
+    const beforeP = soloSync.game.players.find(p => p.id === myPid);
+    const pAfterSav = waitForEvent(soloCli, 'game:state_sync', d => {
+      const mp = d.game?.players.find(p => p.id === myPid);
+      return mp && mp.savings === +(beforeP.savings + 0.7).toFixed(1);
+    });
+    const savAck = await emitAck(soloCli, 'game:adjust_savings', { action: 'DEPOSIT', amount: 0.7 });
+    assert.strictEqual(savAck.ok, true);
+    await pAfterSav;
+
+    const pAfterSh = waitForEvent(soloCli, 'game:state_sync', d => {
+      const mp = d.game?.players.find(p => p.id === myPid);
+      return mp && mp.sideHustleActive !== beforeP.sideHustleActive;
+    });
+    const shAck = await emitAck(soloCli, 'game:toggle_side_hustle', {});
+    assert.strictEqual(shAck.ok, true);
+    const shSync = await pAfterSh;
+    const syncedMe = shSync.game.players.find(p => p.id === myPid);
+    assert.strictEqual(typeof syncedMe.sideHustleMonths, 'number');
+
+    soloCli.disconnect();
+    console.log('✅ 10. Custom/decimal savings & side hustle 6-month progress/burnout verified.');
+
+    console.log('\n🎉 ALL 10 MULTIPLAYER & SMARTPHONE SMOKE TEST SUITES PASSED!');
   } finally {
     await srv.close();
   }

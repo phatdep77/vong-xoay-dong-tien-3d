@@ -698,8 +698,8 @@ export function createRoomManager(io, options = {}) {
           if (p.track !== 'OUTER') res.reschedule = false;
           return res;
         case 'adjust_savings':
-          res = adjustSavingsForPlayer(game, p, payload.action, payload.amount);
-          res.reschedule = false;
+          res = adjustSavingsForPlayer(game, p, payload.action, payload.amount, events);
+          if (p.track !== 'OUTER') res.reschedule = false;
           return res;
         case 'borrow_loan':
           borrowCashflow101Loan(game, payload.amount || 10, p);

@@ -84,7 +84,7 @@ export function syncActionModal(state, handlers) {
     return;
   }
 
-  const sig = `PA_${pa.type}_${pa.playerId}_${pa.card?.id || ''}_${pa.lots || 1}_${me.cash.toFixed(1)}_${me.debts.length}_${me.assets.length}_${me.pawnedAssets.length}_${pa.roll || ''}`;
+  const sig = `PA_${pa.type}_${pa.playerId}_${pa.card?.id || ''}_${pa.lots || 1}_${me.cash.toFixed(1)}_${me.savings.toFixed(1)}_${me.debts.length}_${me.assets.length}_${me.pawnedAssets.length}_${pa.roll || ''}`;
   if (activeModalSignature === sig) return;
 
   switch (pa.type) {
@@ -603,6 +603,13 @@ function showSchoolChoiceModal(game, p, pa, handlers, sig) {
 function showBankTileModal(game, p, handlers, sig) {
   const bankLoan = p.debts.find(d => d.type === 'bank_loan_101');
   const curLoanAmt = bankLoan ? bankLoan.principal : 0;
+  const fin = p.fin || computeFinancials(p, game);
+  const maxDep = +Math.max(0, p.cash).toFixed(1);
+  const maxWd = +Math.max(0, p.savings).toFixed(1);
+  const monthlyCF = +fin.CF.toFixed(1);
+  const cfDepAmt = monthlyCF > 0 ? +Math.min(maxDep, monthlyCF).toFixed(1) : 0;
+  const cfWdAmt = monthlyCF < 0 ? +Math.min(maxWd, Math.abs(monthlyCF)).toFixed(1) : 0;
+  const defaultSav = cfDepAmt > 0 ? cfDepAmt : (cfWdAmt > 0 ? cfWdAmt : (maxDep > 0 ? Math.min(maxDep, 5) : (maxWd > 0 ? Math.min(maxWd, 5) : 1)));
 
   const debtsHtml = p.debts.length === 0
     ? `<div class="p-2.5 rounded-xl bg-slate-900 text-emerald-400 font-bold text-xs">🎉 Bạn hiện không có khoản nợ nào!</div>`
@@ -656,6 +663,24 @@ function showBankTileModal(game, p, handlers, sig) {
         <div class="text-xs font-extrabold text-slate-300 uppercase">2. Trả Nợ (≥10tr gốc → +1 🛡️)</div>
         <div class="space-y-1.5">${debtsHtml}</div>
       </div>
+
+      <div class="p-3 rounded-2xl bg-slate-900/95 border border-sky-500/35 space-y-2 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <span class="font-extrabold text-sky-300">3. Sổ Tiết Kiệm (${(game.sRate * 100).toFixed(2)}%/th)</span>
+          <span class="text-sky-200 font-bold">Số dư: ${p.savings.toFixed(1)} tr (+${fin.sS.toFixed(2)}/th)</span>
+        </div>
+        <div class="p-2 rounded-xl bg-sky-950/40 border border-sky-500/20 text-[11px] text-slate-300 space-y-0.5">
+          <div>Tiền dư hàng tháng (CF): <strong class="${monthlyCF >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${monthlyCF >= 0 ? '+' : ''}${monthlyCF.toFixed(1)} tr/th</strong></div>
+          <div>Có thể gửi: <strong class="text-sky-300">0 – ${maxDep.toFixed(1)} tr</strong> • Có thể rút: <strong class="text-amber-300">0 – ${maxWd.toFixed(1)} tr</strong></div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <input id="bank-sav-amount" type="number" min="0.1" step="0.1" inputmode="decimal" value="${defaultSav}" aria-label="Số tiền gửi hoặc rút (triệu)" class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-white text-xs font-extrabold">
+          <button id="bank-sav-dep" ${maxDep <= 0 ? 'disabled' : ''} class="px-3 py-2 rounded-xl ${maxDep > 0 ? 'bg-sky-500 hover:bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold">⬇️ Gửi</button>
+          <button id="bank-sav-wd" ${maxWd <= 0 ? 'disabled' : ''} class="px-3 py-2 rounded-xl ${maxWd > 0 ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40' : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold">⬆️ Rút</button>
+        </div>
+        ${monthlyCF > 0 && cfDepAmt > 0 ? `<button id="bank-sav-dep-cf" class="w-full py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-[11px]">💰 Gửi đúng tiền dư tháng (+${cfDepAmt.toFixed(1)} tr)</button>` : ''}
+        ${monthlyCF < 0 && cfWdAmt > 0 ? `<button id="bank-sav-wd-cf" class="w-full py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 font-bold text-[11px]">🛟 Rút bù âm hàng tháng (${cfWdAmt.toFixed(1)} tr)</button>` : ''}
+      </div>
     </div>
 
     <div class="modal-sticky-footer">
@@ -678,6 +703,21 @@ function showBankTileModal(game, p, handlers, sig) {
         partialAmount: partAttr ? Number(partAttr) : null
       });
     };
+  });
+  const bankSavInput = document.getElementById('bank-sav-amount');
+  document.getElementById('bank-sav-dep')?.addEventListener('click', () => {
+    const val = Number(bankSavInput?.value);
+    if (Number.isFinite(val) && val > 0) handlers.resolveAction({ decision: 'DEPOSIT', amount: +val.toFixed(1) });
+  });
+  document.getElementById('bank-sav-wd')?.addEventListener('click', () => {
+    const val = Number(bankSavInput?.value);
+    if (Number.isFinite(val) && val > 0) handlers.resolveAction({ decision: 'WITHDRAW', amount: +val.toFixed(1) });
+  });
+  document.getElementById('bank-sav-dep-cf')?.addEventListener('click', () => {
+    if (cfDepAmt > 0) handlers.resolveAction({ decision: 'DEPOSIT', amount: cfDepAmt });
+  });
+  document.getElementById('bank-sav-wd-cf')?.addEventListener('click', () => {
+    if (cfWdAmt > 0) handlers.resolveAction({ decision: 'WITHDRAW', amount: cfWdAmt });
   });
   document.getElementById('btn-bank-close').onclick = () => handlers.resolveAction({ decision: 'CLOSE' });
 }

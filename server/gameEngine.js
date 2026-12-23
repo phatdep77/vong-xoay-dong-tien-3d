@@ -1979,8 +1979,13 @@ export function resolvePendingAction(game, playerId, payload = {}, events = {}) 
       if (action === 'BORROW') borrowCashflow101Loan(game, payload.amount || 10, p);
       else if (action === 'REPAY') repayBankLoanForPlayer(game, p, payload.amount || 10, events);
       else if (action === 'PAY_DEBT') payoffDebtForPlayer(game, p, payload.debtId, payload.partialAmount ?? null, events);
-      else if (action === 'DEPOSIT') adjustSavingsForPlayer(game, p, 'DEPOSIT', payload.amount || 10);
-      else if (action === 'WITHDRAW') adjustSavingsForPlayer(game, p, 'WITHDRAW', payload.amount || 10);
+      else if (action === 'DEPOSIT') {
+        const r = adjustSavingsForPlayer(game, p, 'DEPOSIT', payload.amount !== undefined ? payload.amount : 10, events);
+        if (!r.ok) return r;
+      } else if (action === 'WITHDRAW') {
+        const r = adjustSavingsForPlayer(game, p, 'WITHDRAW', payload.amount !== undefined ? payload.amount : 10, events);
+        if (!r.ok) return r;
+      }
       else if (action === 'CLOSE') {
         game.pendingAction = null;
         finishTileResolution(game, p, events);
@@ -2179,7 +2184,7 @@ export function toggleSideHustleForPlayer(game, playerId) {
   if (!p || game.turnState === 'GAME_OVER') return { ok: false, error: 'Không thể thao tác.' };
   if (p.track === 'OUTER') return { ok: false, error: 'Bạn đã lên Đường Cao Tốc Tự Do, không cần Nghề tay trái!' };
   p.sideHustleActive = !p.sideHustleActive;
-  addLog(game, `💼 [${p.name}] ${p.sideHustleActive ? 'BẬT' : 'TẮT'} Nghề tay trái (${p.T_desc}).`, p.sideHustleActive ? 'emerald' : 'slate');
+  addLog(game, `💼 [${p.name}] ${p.sideHustleActive ? 'BẬT' : 'TẮT'} Nghề tay trái (${p.sideHustleMonths}/6 tháng • ${p.T_desc}).`, p.sideHustleActive ? 'emerald' : 'slate');
   return { ok: true };
 }
 
@@ -2267,23 +2272,34 @@ export function tradeStockForPlayer(game, playerId, action, events = {}) {
   return { ok: true };
 }
 
-export function adjustSavingsForPlayer(game, p, action, amount = 10) {
+export function adjustSavingsForPlayer(game, p, action, amount = 10, events = {}) {
   if (!p || game.turnState === 'GAME_OVER') return { ok: false, error: 'Không thể thao tác.' };
-  const val = Math.max(1, Number(amount || 10));
+  const raw = Number(amount);
+  if (!Number.isFinite(raw) || raw <= 0) {
+    return { ok: false, error: 'Số tiền gửi/rút phải lớn hơn 0 tr!' };
+  }
+  const val = +raw.toFixed(1);
+  if (val <= 0) {
+    return { ok: false, error: 'Số tiền gửi/rút tối thiểu là 0,1 tr!' };
+  }
   if (action === 'DEPOSIT') {
-    const amt = Math.min(val, Math.max(0, p.cash));
-    if (amt <= 0) return { ok: false, error: 'Không có tiền mặt để gửi tiết kiệm!' };
+    const maxDep = +Math.max(0, p.cash).toFixed(1);
+    if (maxDep <= 0) return { ok: false, error: 'Không có tiền mặt để gửi tiết kiệm!' };
+    const amt = +Math.min(val, maxDep).toFixed(1);
     p.cash = +(p.cash - amt).toFixed(1);
     p.savings = +(p.savings + amt).toFixed(1);
-    addLog(game, `🏦 [${p.name}] Gửi +${amt} tr vào Sổ tiết kiệm (lãi ${(game.sRate * 100).toFixed(2)}%/th).`, 'sky');
-    return { ok: true };
+    const monthlyInt = +(p.savings * game.sRate).toFixed(2);
+    addLog(game, `🏦 [${p.name}] Gửi +${amt.toFixed(1)} tr vào Sổ tiết kiệm → Số dư sổ: ${p.savings.toFixed(1)} tr (lãi +${monthlyInt.toFixed(2)} tr/th).`, 'sky');
+    checkImmediateRatRaceEscape(game, p, events);
+    return { ok: true, amount: amt };
   }
-  const amt = Math.min(val, p.savings);
-  if (amt <= 0) return { ok: false, error: 'Sổ tiết kiệm đang trống!' };
+  const maxWd = +Math.max(0, p.savings).toFixed(1);
+  if (maxWd <= 0) return { ok: false, error: 'Sổ tiết kiệm đang trống!' };
+  const amt = +Math.min(val, maxWd).toFixed(1);
   p.savings = +(p.savings - amt).toFixed(1);
   p.cash = +(p.cash + amt).toFixed(1);
-  addLog(game, `🏦 [${p.name}] Rút +${amt} tr từ Sổ tiết kiệm ra Tiền mặt.`, 'amber');
-  return { ok: true };
+  addLog(game, `🏦 [${p.name}] Rút +${amt.toFixed(1)} tr từ Sổ tiết kiệm → Còn trong sổ: ${p.savings.toFixed(1)} tr • Tiền mặt: ${p.cash.toFixed(1)} tr.`, 'amber');
+  return { ok: true, amount: amt };
 }
 
 export function repayBankLoanForPlayer(game, p, amount = 10, events = {}) {

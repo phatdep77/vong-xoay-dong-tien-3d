@@ -26,6 +26,24 @@ let chatOpen = false;
 let activeMobileSheet = null;
 let lastPlayersSig = '';
 let lastLogsSig = '';
+let lastMarketSig = '';
+let savedSavInputVal = '';
+
+function renderSideHustleSegments(months, active) {
+  const m = Math.max(0, Math.min(6, Number(months || 0)));
+  let html = '<div class="flex items-center gap-1" role="progressbar" aria-valuemin="0" aria-valuemax="6" aria-valuenow="' + m + '">';
+  for (let i = 0; i < 6; i++) {
+    let cls = 'bg-slate-800 border border-slate-700/80';
+    if (i < m) {
+      if (m >= 5 && active) cls = 'bg-rose-400';
+      else if (m >= 4) cls = 'bg-amber-400';
+      else cls = active ? 'bg-emerald-400' : 'bg-purple-400/80';
+    }
+    html += `<span class="h-1.5 flex-1 rounded-full transition-colors ${cls}"></span>`;
+  }
+  html += '</div>';
+  return html;
+}
 
 export function isMobileLayout() {
   return !!(window.__VXDT_FORCE_MOBILE__ || window.innerWidth < 1024);
@@ -303,6 +321,7 @@ export function toggleSectionBody(targetId, btnEl) {
 
 export function switchRightTab(tab, state, handlers) {
   activeRightTab = tab;
+  if (tab === 'market') lastMarketSig = '';
   ['ledger', 'assets', 'market'].forEach(t => {
     const btn = document.getElementById('tab-btn-' + t);
     const content = document.getElementById('tab-content-' + t);
@@ -584,20 +603,25 @@ export function updateAllUI(state, handlers) {
   }
 
   const bonusTag = (me.sideHustleKitBonus || 0) > 0 ? ` • 🛠️+${me.sideHustleKitBonus}tr` : '';
-  const shText = `💼 Tay Trái: ${me.sideHustleActive ? `BẬT (${me.sideHustleMonths}/6th${bonusTag})` : `TẮT${bonusTag}`}`;
+  const shWarn = me.sideHustleActive && me.sideHustleMonths >= 5;
+  const shText = `💼 Tay Trái: ${me.sideHustleActive ? 'BẬT' : 'TẮT'} (${me.sideHustleMonths}/6th${bonusTag})`;
   const shBtn = document.getElementById('btn-side-hustle-quick');
   if (shBtn) {
     shBtn.textContent = shText;
-    shBtn.className = me.sideHustleActive
-      ? 'px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold transition whitespace-nowrap'
-      : 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-semibold transition whitespace-nowrap';
+    shBtn.className = shWarn
+      ? 'px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/50 text-[11px] font-bold transition whitespace-nowrap'
+      : me.sideHustleActive
+        ? 'px-2 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold transition whitespace-nowrap'
+        : 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-[11px] font-semibold transition whitespace-nowrap';
   }
   const mShBtn = document.getElementById('m-side-hustle-btn');
   if (mShBtn) {
     mShBtn.textContent = shText;
-    mShBtn.className = me.sideHustleActive
-      ? 'py-2 px-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold text-left truncate'
-      : 'py-2 px-2.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold text-left truncate';
+    mShBtn.className = shWarn
+      ? 'py-2 px-2.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/50 text-xs font-bold text-left truncate'
+      : me.sideHustleActive
+        ? 'py-2 px-2.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold text-left truncate'
+        : 'py-2 px-2.5 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold text-left truncate';
   }
 
   updateTurnTimerUI(state);
@@ -701,12 +725,19 @@ export function renderRightPanel(state, handlers) {
             </div>
           </div>
 
-          <button id="m-ledger-toggle-sh" type="button" class="w-full py-2.5 px-3 rounded-xl font-extrabold text-xs transition active:scale-[0.98] ${
-            p.sideHustleActive
-              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-              : 'bg-purple-500/90 text-slate-950 shadow'
+          <button id="m-ledger-toggle-sh" type="button" class="w-full py-2.5 px-3 rounded-xl font-extrabold text-xs transition active:scale-[0.98] space-y-1.5 text-left ${
+            p.sideHustleActive && p.sideHustleMonths >= 5
+              ? 'bg-amber-500/20 text-amber-200 border border-amber-400/50'
+              : p.sideHustleActive
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'bg-purple-500/20 text-purple-200 border border-purple-400/50'
           }">
-            💼 Nghề Tay Trái: ${p.sideHustleActive ? `ĐANG BẬT (${p.sideHustleMonths}/6th${shBonus})` : `BẬT (+${p.T_potential} tr/th)`}
+            <div class="flex items-center justify-between gap-2">
+              <span>💼 Nghề Tay Trái: ${p.sideHustleActive ? `ĐANG BẬT${shBonus}` : `BẬT (+${p.T_potential} tr/th)`}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-950/60 text-[10px] font-black shrink-0">${p.sideHustleMonths}/6 tháng</span>
+            </div>
+            ${renderSideHustleSegments(p.sideHustleMonths, p.sideHustleActive)}
+            ${p.sideHustleActive && p.sideHustleMonths >= 5 ? `<div class="text-[10px] font-bold text-amber-300">⚠️ Còn 1 tháng nữa sẽ kiệt sức (nghỉ 1 lượt)!</div>` : ''}
           </button>
 
           ${fin.isUnderwater ? `
@@ -745,7 +776,7 @@ export function renderRightPanel(state, handlers) {
             <div class="space-y-1">
               <div class="font-extrabold text-emerald-400">Thu nhập</div>
               <div class="flex justify-between text-slate-300"><span>Lương cứng</span><span>${fin.L_eff.toFixed(2)} tr</span></div>
-              <div class="flex justify-between text-slate-300"><span>Nghề tay trái</span><span>+${fin.T_eff.toFixed(2)} tr</span></div>
+              <div class="flex justify-between text-slate-300"><span>Nghề tay trái (${p.sideHustleMonths}/6 tháng${p.sideHustleActive ? '' : ' • Tắt'})</span><span>+${fin.T_eff.toFixed(2)} tr</span></div>
               <div class="flex justify-between text-slate-300"><span>Lãi tiết kiệm</span><span>+${fin.sS.toFixed(2)} tr</span></div>
               <div class="flex justify-between text-slate-300"><span>Cổ tức chứng khoán</span><span>+${fin.D.toFixed(2)} tr</span></div>
               <div class="flex justify-between text-slate-300"><span>Cho thuê phòng / xe</span><span>+${fin.R.toFixed(2)} tr</span></div>
@@ -775,7 +806,7 @@ export function renderRightPanel(state, handlers) {
           <span class="font-extrabold text-emerald-300 text-sm">${fin.I.toFixed(2)} tr</span>
         </div>
         <div class="flex justify-between gap-2 text-slate-300"><span>Lương cứng (L) ${p.unemployed ? '<em class="text-rose-400">(Thất nghiệp)</em>' : ''}</span><span class="font-bold text-white shrink-0">${fin.L_eff.toFixed(2)} tr</span></div>
-        <div class="flex justify-between gap-2 text-slate-300"><span>Nghề tay trái (T) ${p.sideHustleActive ? `<em class="text-emerald-400">(${p.sideHustleMonths}/6th)</em>` : '<em class="text-slate-500">(Tắt)</em>'}</span><span class="font-bold text-emerald-300 shrink-0">+${fin.T_eff.toFixed(2)} tr</span></div>
+        <div class="flex justify-between gap-2 text-slate-300"><span>Nghề tay trái (T) <em class="${p.sideHustleActive ? (p.sideHustleMonths >= 5 ? 'text-amber-400' : 'text-emerald-400') : 'text-slate-400'}">(${p.sideHustleMonths}/6 tháng${p.sideHustleActive ? '' : ' • Tắt'})</em></span><span class="font-bold text-emerald-300 shrink-0">+${fin.T_eff.toFixed(2)} tr</span></div>
         <div class="flex justify-between gap-2 text-slate-300"><span>Lãi sổ tiết kiệm (${(game.sRate * 100).toFixed(2)}%)</span><span class="font-bold text-sky-300 shrink-0">+${fin.sS.toFixed(2)} tr</span></div>
         <div class="flex justify-between gap-2 text-slate-300"><span>Cổ tức HOSE (D)</span><span class="font-bold text-sky-300 shrink-0">+${fin.D.toFixed(2)} tr</span></div>
         <div class="flex justify-between gap-2 text-slate-300"><span>Cho thuê phòng / xe (R)</span><span class="font-bold text-sky-300 shrink-0">+${fin.R.toFixed(2)} tr</span></div>
@@ -909,11 +940,56 @@ export function renderRightPanel(state, handlers) {
 
   const marketBox = document.getElementById('tab-content-market');
   if (activeRightTab === 'market' && marketBox) {
+    const bankLoanPrin = +(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0).toFixed(1);
+    const marketSig = [
+      p.id, p.cash.toFixed(1), p.savings.toFixed(1), fin.CF.toFixed(1), fin.sS.toFixed(2),
+      p.goldChi, p.sideHustleActive ? 1 : 0, p.sideHustleMonths || 0, p.sideHustleKitBonus || 0,
+      p.T_potential, p.track, p.pos, p.promoLoanCount || 0, bankLoanPrin,
+      game.goldPrice, game.CK, game.sRate, game.goldSpreadOverride || '', isMyTurn ? 1 : 0
+    ].join('|');
+    if (marketSig === lastMarketSig) return;
+    lastMarketSig = marketSig;
+
     const curPosTile = INNER_TRACK_TILES[p.pos];
     const atGoldShop = (p.track === 'INNER' && curPosTile.type === 'GOLD_SHOP');
     const atStockApp = (p.track === 'INNER' && curPosTile.type === 'STOCK_APP');
     const goldSpread = atGoldShop ? 1.5 : ((game.goldSpreadOverride || 0.03) * 100);
     const stockFee = atStockApp ? 0.3 : 1.0;
+
+    const maxDep = +Math.max(0, p.cash).toFixed(1);
+    const maxWd = +Math.max(0, p.savings).toFixed(1);
+    const monthlyCF = +fin.CF.toFixed(1);
+    const cfDepAmt = monthlyCF > 0 ? +Math.min(maxDep, monthlyCF).toFixed(1) : 0;
+    const cfWdAmt = monthlyCF < 0 ? +Math.min(maxWd, Math.abs(monthlyCF)).toFixed(1) : 0;
+    const savedNum = Number(savedSavInputVal);
+    const defaultSavVal = (Number.isFinite(savedNum) && savedNum > 0)
+      ? +savedNum.toFixed(1)
+      : (cfDepAmt > 0 ? cfDepAmt : (cfWdAmt > 0 ? cfWdAmt : (maxDep > 0 ? Math.min(maxDep, 5) : (maxWd > 0 ? Math.min(maxWd, 5) : 1))));
+
+    const shMonths = Math.max(0, p.sideHustleMonths || 0);
+    const shRemain = Math.max(0, 6 - shMonths);
+    const shActive = Boolean(p.sideHustleActive);
+    const shKitBonus = p.sideHustleKitBonus || 0;
+    const isOuter = p.track === 'OUTER';
+    const shBadgeCls = isOuter
+      ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+      : shActive && shMonths >= 5
+        ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+        : shActive
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+          : 'bg-slate-800 text-slate-300 border-slate-700';
+    const shBadgeText = isOuter ? 'CAO TỐC' : (shActive ? (shMonths >= 5 ? 'SẮP KIỆT SỨC' : 'ĐANG LÀM') : 'ĐANG NGHỈ');
+    const shNote = isOuter
+      ? 'Bạn đã lên Đường Cao Tốc Tự Do, không cần Nghề tay trái.'
+      : shActive && shMonths >= 5
+        ? '⚠️ Còn 1 tháng nữa sẽ KIỆT SỨC (mất 1 lượt & tự tắt) — cân nhắc tạm nghỉ trước Ngày Lãnh Lương!'
+        : shActive
+          ? 'Làm đủ 6 tháng liên tục sẽ Kiệt sức (nghỉ 1 lượt & tự tắt).'
+          : shMonths > 0 && shKitBonus > 0
+            ? `Đang nghỉ ở mốc ${shMonths}/6 tháng (giữ tiến độ gói hỗ trợ 🛠️ +${shKitBonus} tr/th).`
+            : shMonths > 0
+              ? `Đang nghỉ ở mốc ${shMonths}/6 tháng — qua 1 Ngày Lãnh Lương khi tắt sẽ hồi sức về 0/6.`
+              : `Chưa làm tháng nào (0/6 tháng) • Bật để kiếm thêm +${p.T_potential} tr/tháng.`;
 
     marketBox.innerHTML = `
       <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
@@ -945,7 +1021,7 @@ export function renderRightPanel(state, handlers) {
           <span class="font-extrabold text-amber-300 text-xs">🏦 Vay Ngân Hàng</span>
           <span class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-extrabold border border-rose-500/30">${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%</span>
         </div>
-        <div class="text-[11px] text-slate-200">Đã dùng ưu đãi: <strong class="text-amber-300">${Math.min(2, p.promoLoanCount || 0)}/2</strong> • Dư nợ NH: <strong class="text-rose-300">${(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0).toFixed(1)} tr</strong></div>
+        <div class="text-[11px] text-slate-200">Đã dùng ưu đãi: <strong class="text-amber-300">${Math.min(2, p.promoLoanCount || 0)}/2</strong> • Dư nợ NH: <strong class="text-rose-300">${bankLoanPrin.toFixed(1)} tr</strong></div>
         <div class="grid grid-cols-4 gap-1">
           <button data-mkt-borrow="10" class="py-2 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+10tr</button>
           <button data-mkt-borrow="50" class="py-2 sm:py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px]">+50tr</button>
@@ -959,34 +1035,155 @@ export function renderRightPanel(state, handlers) {
         </div>
       </div>
 
-      <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-        <div class="flex items-center justify-between">
+      <div class="p-3 rounded-2xl bg-slate-900/90 border border-sky-500/35 space-y-2">
+        <div class="flex items-center justify-between gap-2">
           <span class="font-extrabold text-sky-400 text-xs">🏦 Sổ Tiết Kiệm</span>
-          <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">${(game.sRate * 100).toFixed(2)}%/th</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">Lãi ${(game.sRate * 100).toFixed(2)}%/th</span>
         </div>
+
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div class="p-2 rounded-xl bg-slate-950/70 border border-slate-800">
+            <div class="text-[10px] text-slate-400">Đang có trong sổ</div>
+            <div class="font-black text-sky-300 text-sm">${p.savings.toFixed(1)} tr</div>
+            <div class="text-[10px] text-emerald-400">Lãi +${fin.sS.toFixed(2)} tr/th</div>
+          </div>
+          <div class="p-2 rounded-xl bg-slate-950/70 border border-slate-800">
+            <div class="text-[10px] text-slate-400">Tiền mặt hiện có</div>
+            <div class="font-black text-amber-300 text-sm">${p.cash.toFixed(1)} tr</div>
+            <div class="text-[10px] ${monthlyCF >= 0 ? 'text-emerald-400' : 'text-rose-400'}">CF: ${monthlyCF >= 0 ? '+' : ''}${monthlyCF.toFixed(1)} tr/th</div>
+          </div>
+        </div>
+
+        <div class="p-2 rounded-xl bg-sky-950/40 border border-sky-500/25 space-y-1 text-[10.5px] leading-snug">
+          <div class="flex justify-between gap-2 text-slate-200">
+            <span>Tiền dư hàng tháng (CF):</span>
+            <strong class="${monthlyCF >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${monthlyCF >= 0 ? '+' : ''}${monthlyCF.toFixed(1)} tr/th</strong>
+          </div>
+          <div class="text-slate-300">
+            • Có thể gửi: <strong class="text-sky-300">0 – ${maxDep.toFixed(1)} tr</strong>
+            ${monthlyCF > 0 ? `<span class="text-emerald-300"> (gợi ý gửi theo tiền dư: ${cfDepAmt.toFixed(1)} tr)</span>` : '<span class="text-amber-300"> (tháng đang âm, cân nhắc giữ tiền mặt)</span>'}
+          </div>
+          <div class="text-slate-300">
+            • Có thể rút: <strong class="text-amber-300">0 – ${maxWd.toFixed(1)} tr</strong>
+            ${monthlyCF < 0 ? `<span class="text-rose-300"> (gợi ý rút bù âm: ${cfWdAmt.toFixed(1)} tr)</span>` : ''}
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center gap-1.5">
+            <input id="mkt-sav-amount" type="number" min="0.1" step="0.1" inputmode="decimal" value="${defaultSavVal}" aria-label="Số tiền gửi hoặc rút (triệu)" class="flex-1 min-w-0 px-2.5 py-2 sm:py-1.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none text-white text-xs font-extrabold" placeholder="Số triệu (vd 2.5)">
+            <button type="button" data-sav-preset="${monthlyCF !== 0 ? Math.abs(monthlyCF) : 1}" ${monthlyCF === 0 ? 'disabled' : ''} class="px-2 py-2 sm:py-1.5 rounded-xl bg-slate-800 ${monthlyCF !== 0 ? 'hover:bg-slate-700 text-emerald-300 border-emerald-500/35' : 'text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-[10px] whitespace-nowrap">Theo CF</button>
+            <button type="button" data-sav-preset="5" class="px-2 py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-[10px]">5tr</button>
+            <button type="button" data-sav-preset="10" class="px-2 py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-[10px]">10tr</button>
+          </div>
+          <div id="mkt-sav-preview" class="text-[10px] text-slate-400 leading-snug min-h-[14px]"></div>
+        </div>
+
         <div class="grid grid-cols-2 gap-2">
-          <button id="mkt-sav-dep" class="py-2 sm:py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs">Gửi +10 tr</button>
-          <button id="mkt-sav-wd" class="py-2 sm:py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 font-bold text-xs">Rút +10 tr</button>
+          <button id="mkt-sav-dep" ${maxDep <= 0 ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl ${maxDep > 0 ? 'bg-sky-500 hover:bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} font-extrabold text-xs">⬇️ Gửi tiết kiệm</button>
+          <button id="mkt-sav-wd" ${maxWd <= 0 ? 'disabled' : ''} class="py-2 sm:py-1.5 rounded-xl ${maxWd > 0 ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40' : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'} font-bold text-xs">⬆️ Rút tiền mặt</button>
+        </div>
+
+        <div class="flex flex-wrap gap-1">
+          ${monthlyCF > 0 ? `<button id="mkt-sav-dep-cf" ${cfDepAmt <= 0 ? 'disabled' : ''} class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg ${cfDepAmt > 0 ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-[10px]">💰 Gửi tiền dư +${cfDepAmt.toFixed(1)}tr</button>` : ''}
+          ${monthlyCF < 0 ? `<button id="mkt-sav-wd-cf" ${cfWdAmt <= 0 ? 'disabled' : ''} class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg ${cfWdAmt > 0 ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/40' : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-[10px]">🛟 Rút bù âm ${cfWdAmt.toFixed(1)}tr</button>` : ''}
+          <button id="mkt-sav-dep-all" ${maxDep <= 0 ? 'disabled' : ''} class="flex-1 min-w-[82px] py-1.5 px-2 rounded-lg ${maxDep > 0 ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border-sky-500/30' : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-[10px]">Gửi hết ${maxDep.toFixed(1)}tr</button>
+          <button id="mkt-sav-wd-all" ${maxWd <= 0 ? 'disabled' : ''} class="flex-1 min-w-[82px] py-1.5 px-2 rounded-lg ${maxWd > 0 ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-500 border-slate-700 cursor-not-allowed'} border font-bold text-[10px]">Rút hết ${maxWd.toFixed(1)}tr</button>
         </div>
       </div>
 
-      <div class="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="font-extrabold text-purple-400 text-xs">💼 Nghề Tay Trái (T)</span>
-          <span class="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 font-bold">+${p.T_potential} tr/th</span>
+      <div class="p-3 rounded-2xl bg-slate-900/90 border ${shActive && shMonths >= 5 ? 'border-amber-400/50' : 'border-purple-500/35'} space-y-2">
+        <div class="flex items-center justify-between gap-1.5">
+          <span class="font-extrabold text-purple-300 text-xs">💼 Nghề Tay Trái (T)</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="text-[9px] px-1.5 py-0.5 rounded border font-extrabold ${shBadgeCls}">${shBadgeText}</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-200 font-bold">+${p.T_potential} tr/th</span>
+          </div>
         </div>
-        <button id="mkt-toggle-sh" class="w-full py-2 sm:py-1.5 rounded-xl ${p.sideHustleActive ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-purple-500 text-slate-950'} font-extrabold text-xs">
-          ${p.sideHustleActive ? '⏸️ Tạm nghỉ Nghề Tay Trái' : `▶️ Bật Nghề Tay Trái (+${p.T_potential} tr/th)`}
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-300">Tiến độ: <strong class="text-white">Đã làm ${shMonths} / 6 tháng</strong></span>
+            <span class="font-bold ${shRemain <= 1 && shActive ? 'text-amber-300' : 'text-slate-400'}">Còn ${shRemain} tháng</span>
+          </div>
+          ${renderSideHustleSegments(shMonths, shActive)}
+          ${shKitBonus > 0 ? `<div class="text-[10px] text-amber-300 font-bold">🛠️ Đang có gói hỗ trợ +${shKitBonus} tr/th (tự reset khi xong chu kỳ 6 tháng)</div>` : ''}
+          <div class="text-[10px] leading-snug ${shActive && shMonths >= 5 ? 'text-amber-300 font-bold' : 'text-slate-400'}">${shNote}</div>
+        </div>
+
+        <button id="mkt-toggle-sh" ${isOuter ? 'disabled' : ''} class="w-full py-2 sm:py-1.5 rounded-xl ${
+          isOuter
+            ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+            : shActive
+              ? 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40'
+              : 'bg-purple-500 hover:bg-purple-400 text-slate-950'
+        } font-extrabold text-xs">
+          ${isOuter
+            ? '🌟 Đã lên Đường Cao Tốc'
+            : shActive
+              ? `⏸️ Tạm nghỉ Nghề Tay Trái (${shMonths}/6 th)`
+              : `▶️ Bật Nghề Tay Trái (${shMonths}/6 th • +${p.T_potential} tr/th)`}
         </button>
       </div>
     `;
+
+    const savInput = document.getElementById('mkt-sav-amount');
+    const savPreview = document.getElementById('mkt-sav-preview');
+    const updateSavPreview = () => {
+      if (!savPreview || !savInput) return;
+      const v = Number(savInput.value);
+      if (!Number.isFinite(v) || v <= 0) {
+        savPreview.textContent = 'Nhập số tiền lớn hơn 0 (vd: 0.5, 2.5, 10) để xem trước lãi tháng.';
+        return;
+      }
+      const actDep = +Math.min(v, maxDep).toFixed(1);
+      const actWd = +Math.min(v, maxWd).toFixed(1);
+      const depInt = +(actDep * game.sRate).toFixed(2);
+      const wdInt = +(actWd * game.sRate).toFixed(2);
+      const depNote = maxDep > 0 ? `Gửi ${actDep.toFixed(1)}tr (lãi +${depInt.toFixed(2)}/th)` : 'Hết tiền mặt gửi';
+      const wdNote = maxWd > 0 ? `Rút ${actWd.toFixed(1)}tr (lãi -${wdInt.toFixed(2)}/th)` : 'Sổ trống';
+      savPreview.textContent = `${depNote} • ${wdNote}`;
+    };
+    updateSavPreview();
+    savInput?.addEventListener('input', () => {
+      savedSavInputVal = savInput.value;
+      updateSavPreview();
+    });
+    marketBox.querySelectorAll('[data-sav-preset]').forEach(btn => {
+      btn.onclick = () => {
+        const pv = +Number(btn.getAttribute('data-sav-preset')).toFixed(1);
+        if (savInput && pv > 0) {
+          savInput.value = String(pv);
+          savedSavInputVal = savInput.value;
+          updateSavPreview();
+        }
+      };
+    });
 
     document.getElementById('mkt-buy-gold').onclick = () => handlers.tradeGold('BUY', 1);
     document.getElementById('mkt-sell-gold').onclick = () => handlers.tradeGold('SELL', 1);
     document.getElementById('mkt-buy-stock').onclick = () => handlers.tradeStock('BUY');
     document.getElementById('mkt-sell-stock').onclick = () => handlers.tradeStock('SELL');
-    document.getElementById('mkt-sav-dep').onclick = () => handlers.adjustSavings('DEPOSIT', 10);
-    document.getElementById('mkt-sav-wd').onclick = () => handlers.adjustSavings('WITHDRAW', 10);
+    document.getElementById('mkt-sav-dep').onclick = () => {
+      const val = Number(savInput?.value);
+      if (Number.isFinite(val) && val > 0) handlers.adjustSavings('DEPOSIT', +val.toFixed(1));
+    };
+    document.getElementById('mkt-sav-wd').onclick = () => {
+      const val = Number(savInput?.value);
+      if (Number.isFinite(val) && val > 0) handlers.adjustSavings('WITHDRAW', +val.toFixed(1));
+    };
+    document.getElementById('mkt-sav-dep-cf')?.addEventListener('click', () => {
+      if (cfDepAmt > 0) handlers.adjustSavings('DEPOSIT', cfDepAmt);
+    });
+    document.getElementById('mkt-sav-wd-cf')?.addEventListener('click', () => {
+      if (cfWdAmt > 0) handlers.adjustSavings('WITHDRAW', cfWdAmt);
+    });
+    document.getElementById('mkt-sav-dep-all')?.addEventListener('click', () => {
+      if (maxDep > 0) handlers.adjustSavings('DEPOSIT', maxDep);
+    });
+    document.getElementById('mkt-sav-wd-all')?.addEventListener('click', () => {
+      if (maxWd > 0) handlers.adjustSavings('WITHDRAW', maxWd);
+    });
     document.getElementById('mkt-toggle-sh').onclick = () => handlers.toggleSideHustle();
     marketBox.querySelectorAll('[data-mkt-borrow]').forEach(b => {
       b.onclick = () => handlers.borrowLoan(Number(b.getAttribute('data-mkt-borrow')));
