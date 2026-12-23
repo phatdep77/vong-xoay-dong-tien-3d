@@ -157,20 +157,20 @@ export function updateTransferCountdownBar(deadlineAt) {
 
 function showDriverRerollModal(me, pa, handlers, sig) {
   openModal(`
-    <div class="space-y-4 text-center">
+    <div class="modal-content-scroll space-y-3 text-center">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
         🛵 NỘI TẠI TÀI XẾ • GIỜ GIẤC TỰ DO
       </span>
       <h2 class="text-xl font-extrabold text-white">Bạn vừa tung được <span class="text-amber-300 text-2xl">${pa.roll}</span> nút!</h2>
       <p class="text-xs text-slate-300">Mỗi 6 tháng bạn được đặc quyền tung lại xúc xắc 1 lần nếu muốn né ô xấu phía trước.</p>
-      <div class="flex flex-wrap justify-center gap-2.5 pt-2">
-        <button id="btn-reroll-dice" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-extrabold text-xs">
-          🔄 Tung Lại Xúc Xắc (Hồi chiêu 6 tháng)
-        </button>
-        <button id="btn-keep-dice" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-          👣 Đi ${pa.roll} bước ngay
-        </button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer justify-center">
+      <button id="btn-reroll-dice" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/40 font-extrabold text-xs">
+        🔄 Tung Lại (6th)
+      </button>
+      <button id="btn-keep-dice" class="min-h-[42px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        👣 Đi ${pa.roll} bước ngay
+      </button>
     </div>
   `, sig);
   document.getElementById('btn-reroll-dice').onclick = () => handlers.resolveAction({ decision: 'REROLL' });
@@ -216,115 +216,118 @@ function showDealModal(game, p, pa, handlers, sig) {
   const allowTransfer = otherInnerHumans.length > 0;
 
   openModal(`
-    <div class="space-y-3.5">
+    <div class="modal-content-scroll space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
-        <span class="text-xs font-extrabold px-3 py-1 rounded-full border ${isBig ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-sky-500/20 text-sky-300 border-sky-400/40'}">
-          ${isBig ? '🏢 THẺ CƠ HỘI LỚN (VỐN DÀY)' : '🌱 THẺ CƠ HỘI NHỎ (VỐN ÍT)'}
+        <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${isBig ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-sky-500/20 text-sky-300 border-sky-400/40'}">
+          ${isBig ? '🏢 CƠ HỘI LỚN' : '🌱 CƠ HỘI NHỎ'}
         </span>
-        <span class="text-xs text-slate-300">Tiền mặt bạn có: <strong class="text-amber-300 text-sm">${p.cash.toFixed(1)} tr</strong></span>
+        ${p.profId === 'ceo' && card.cost >= 200 ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300">-10% CEO</span>' : ''}
       </div>
 
-      <h2 class="text-xl font-extrabold text-white">${card.title}</h2>
-      <p class="text-xs text-slate-200 leading-relaxed">${card.desc}</p>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white leading-snug">${card.title}</h2>
 
-      <div class="grid grid-cols-2 gap-2.5 p-3 rounded-2xl bg-slate-900/90 border border-slate-800 text-xs">
+      <!-- Compact 3-stat strip -->
+      <div class="grid grid-cols-3 gap-1.5 p-2.5 rounded-2xl bg-slate-900/95 border border-slate-800 text-center">
         <div>
-          <div class="text-slate-400">Tổng giá mua đứt ${p.profId === 'ceo' && card.cost >= 200 ? '<span class="text-amber-300">(-10% CEO)</span>' : ''}</div>
-          <div class="text-base font-extrabold text-white">${totalCashCost} tr</div>
+          <div class="text-[10px] text-slate-400">Giá mua đứt</div>
+          <div class="text-sm font-black text-white">${totalCashCost}tr</div>
+        </div>
+        <div class="border-x border-slate-800 px-1">
+          <div class="text-[10px] text-slate-400">${card.assetType === 'side_hustle' ? 'Tay trái' : `Dòng tiền${game.blitzMode ? ' (×1.8)' : ''}`}</div>
+          <div class="text-sm font-black text-emerald-400">${card.assetType === 'side_hustle' ? `+${(card.bonusT || 1.0).toFixed(1)}tr` : `+${deltaCF}tr/th`}</div>
         </div>
         <div>
-          <div class="text-slate-400">${card.assetType === 'side_hustle' ? 'Thưởng Nghề Tay Trái' : `Dòng tiền thụ động ${game.blitzMode ? '(⚡×1.8)' : 'gốc'}`}</div>
-          <div class="text-base font-extrabold text-emerald-400">${card.assetType === 'side_hustle' ? `+${(card.bonusT || 1.0).toFixed(1)} tr/th (${p.T_potential} → ${+(p.T_potential + (card.bonusT || 1.0)).toFixed(1)} tr/th)` : `+${deltaCF} tr/tháng`}</div>
-        </div>
-        ${isStock ? `
-          <div class="col-span-2 flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-slate-800">
-            <span class="text-slate-300 font-semibold">Chọn số lô (Tối đa ${card.maxLots || 6}):</span>
-            <div class="flex flex-wrap gap-1">
-              ${[1, 2, 3, 4, 5, 6].slice(0, card.maxLots || 6).map(n => `
-                <button data-lots-btn="${n}" class="px-2.5 py-1 rounded-lg ${n === selectedLots ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'} font-bold text-xs border border-slate-700">${n} lô</button>
-              `).join('')}
-            </div>
-          </div>
-        ` : ''}
-        ${card.canLoan ? `
-          <div class="col-span-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
-            <div class="flex justify-between">
-              <span class="text-slate-400">Trả trước / Vay Thế Chấp:</span>
-              <span class="font-bold text-amber-300">${downCost} tr / Vay ${card.loanAmount} tr</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-400">🌱 Lãi ưu đãi (2 lần xúc xắc đầu):</span>
-              <span class="font-bold text-emerald-400">-${initMortInterest} tr/th → Ròng ${netPromoCF >= 0 ? '+' : ''}${netPromoCF} tr/th</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-rose-300/90">📈 Sau 2 lần xúc xắc → Thả nổi (${(floatMortRate * 100).toFixed(2)}%/th):</span>
-              <span class="font-bold ${netFloatCF >= 0 ? 'text-amber-300' : 'text-rose-400'}">-${floatMortInterest} tr/th → Ròng ${netFloatCF >= 0 ? '+' : ''}${netFloatCF} tr/th</span>
-            </div>
-          </div>
-        ` : ''}
-      </div>
-
-      <!-- Vay Ngân Hàng ngay trong thẻ Cơ Hội -->
-      <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-2 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="font-extrabold text-amber-300">🏦 Vay Ngân Hàng (${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%)</span>
-          <span class="text-[11px] text-slate-300">Đang nợ NH: <strong class="text-rose-300">${(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0)} tr</strong></span>
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <div class="flex flex-wrap items-center gap-1">
-            <button data-borrow-btn="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 10tr</button>
-            <button data-borrow-btn="20" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 20tr</button>
-            <button data-borrow-btn="50" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 50tr</button>
-            <button data-borrow-btn="100" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+Vay 100tr</button>
-          </div>
-          ${missingForCash > 0 ? `
-            <button id="btn-deal-autoborrow-cash" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow">
-              ⚡ Vay Bù ${missingForCash}tr & Mua Đứt
-            </button>
-          ` : ''}
-          ${card.canLoan && missingForDown > 0 ? `
-            <button id="btn-deal-autoborrow-loan" class="min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-[11px] shadow">
-              ⚡ Vay Bù Cọc ${missingForDown}tr & Thế Chấp
-            </button>
-          ` : ''}
+          <div class="text-[10px] text-slate-400">Bạn đang có</div>
+          <div class="text-sm font-black text-amber-300">${p.cash.toFixed(1)}tr</div>
         </div>
       </div>
 
-      <!-- Tính năng Online: Chào bán / Chuyển nhượng kèo cho người chơi khác -->
-      ${allowTransfer ? `
-        <div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/35 space-y-2 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <span class="font-extrabold text-emerald-300">🤝 Chào Bán Kèo Cho Bạn Chơi (Môi giới 15 giây)</span>
-            <span class="text-[11px] text-slate-300">Phí tối đa: ${maxFee} tr</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button data-fee-preset="0" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Tặng 0tr</button>
-            <button data-fee-preset="5" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 5tr</button>
-            ${maxFee >= 10 ? `<button data-fee-preset="10" class="px-2.5 py-1.5 sm:py-1 rounded-lg bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">Phí 10tr</button>` : ''}
-            <div class="flex items-center gap-1 ml-auto">
-              <input id="deal-transfer-fee-input" type="number" min="0" max="${maxFee}" step="1" value="5" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-center text-base sm:text-xs" />
-              <span class="text-slate-400">tr</span>
-              <button id="btn-offer-transfer" class="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow">
-                📣 Rao Bán Kèo
-              </button>
-            </div>
+      <p class="text-xs text-slate-300 leading-relaxed">${card.desc}</p>
+
+      ${isStock ? `
+        <div class="flex flex-wrap items-center justify-between gap-1.5 p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs">
+          <span class="text-slate-300 font-semibold">Số lô (tối đa ${card.maxLots || 6}):</span>
+          <div class="flex flex-wrap gap-1">
+            ${[1, 2, 3, 4, 5, 6].slice(0, card.maxLots || 6).map(n => `
+              <button data-lots-btn="${n}" class="px-2.5 py-1 rounded-lg ${n === selectedLots ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'} font-bold text-xs border border-slate-700">${n}</button>
+            `).join('')}
           </div>
         </div>
       ` : ''}
 
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-        <button id="btn-deal-pass" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
-          Bỏ qua (Nhường lượt)
+      ${card.canLoan ? `
+        <div class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] space-y-1">
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400">Trả trước / Vay thế chấp:</span>
+            <span class="font-bold text-amber-300">${downCost}tr / ${card.loanAmount}tr</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-slate-400">Ròng ưu đãi → thả nổi:</span>
+            <span class="font-bold ${netFloatCF >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${netPromoCF >= 0 ? '+' : ''}${netPromoCF} → ${netFloatCF >= 0 ? '+' : ''}${netFloatCF} tr/th</span>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Collapsible Extra Bank Loan -->
+      <details class="m-collapse rounded-2xl bg-amber-500/10 border border-amber-500/30 overflow-hidden text-xs">
+        <summary class="px-3 py-2 font-bold text-amber-300 flex items-center justify-between gap-2">
+          <span>🏦 Vay thêm Ngân Hàng (nếu cần)</span>
+          <span class="text-[10px] text-amber-200/70">Đang nợ: ${(p.debts.find(d => d.type === 'bank_loan_101')?.principal || 0)}tr ▾</span>
+        </summary>
+        <div class="px-3 pb-2.5 pt-1.5 border-t border-amber-500/20 space-y-2">
+          <div class="grid grid-cols-4 gap-1">
+            <button data-borrow-btn="10" class="py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+10tr</button>
+            <button data-borrow-btn="20" class="py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+20tr</button>
+            <button data-borrow-btn="50" class="py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+50tr</button>
+            <button data-borrow-btn="100" class="py-1.5 rounded-lg bg-slate-800 hover:bg-amber-500 text-amber-300 hover:text-slate-950 border border-amber-500/40 font-extrabold text-[11px]">+100tr</button>
+          </div>
+          ${missingForCash > 0 ? `
+            <button id="btn-deal-autoborrow-cash" class="w-full min-h-[36px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] shadow">
+              ⚡ Vay Bù ${missingForCash}tr & Mua Đứt
+            </button>
+          ` : ''}
+          ${card.canLoan && missingForDown > 0 ? `
+            <button id="btn-deal-autoborrow-loan" class="w-full min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-[11px] shadow">
+              ⚡ Vay Bù Cọc ${missingForDown}tr & Thế Chấp
+            </button>
+          ` : ''}
+        </div>
+      </details>
+
+      ${allowTransfer ? `
+        <details class="m-collapse rounded-2xl bg-emerald-500/10 border border-emerald-500/35 overflow-hidden text-xs">
+          <summary class="px-3 py-2 font-bold text-emerald-300 flex items-center justify-between gap-2">
+            <span>🤝 Chào bán kèo cho bạn chơi (15s)</span>
+            <span class="text-[10px] text-emerald-200/70">Tối đa ${maxFee}tr ▾</span>
+          </summary>
+          <div class="px-3 pb-2.5 pt-1.5 border-t border-emerald-500/20 flex flex-wrap items-center gap-1.5">
+            <button data-fee-preset="0" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">0tr</button>
+            <button data-fee-preset="5" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">5tr</button>
+            ${maxFee >= 10 ? `<button data-fee-preset="10" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-emerald-300 border border-emerald-500/30 font-bold text-[11px]">10tr</button>` : ''}
+            <div class="flex items-center gap-1 ml-auto">
+              <input id="deal-transfer-fee-input" type="number" min="0" max="${maxFee}" step="1" value="5" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 font-bold text-center text-base sm:text-xs" />
+              <span class="text-slate-400">tr</span>
+              <button id="btn-offer-transfer" class="min-h-[36px] px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[11px] shadow">
+                📣 Rao Bán
+              </button>
+            </div>
+          </div>
+        </details>
+      ` : ''}
+    </div>
+
+    <div class="modal-sticky-footer">
+      <button id="btn-deal-pass" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+        Bỏ qua
+      </button>
+      ${(card.canLoan || isStock) ? `
+        <button id="btn-deal-buy-loan" class="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
+          🏦 ${isStock ? `Margin (${downCost}tr)` : `Thế Chấp (${downCost}tr)`}
         </button>
-        ${(card.canLoan || isStock) ? `
-          <button id="btn-deal-buy-loan" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
-            🏦 ${isStock ? `Mua Margin 50% (${downCost} tr)` : `Mua Vay Thế Chấp (${downCost} tr)`}
-          </button>
-        ` : ''}
-        <button id="btn-deal-buy-cash" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-          💰 ${p.cash >= totalCashCost ? `Mua Đứt (${totalCashCost} tr)` : `Vay Bù ${missingForCash}tr & Mua Ngay`}
-        </button>
-      </div>
+      ` : ''}
+      <button id="btn-deal-buy-cash" class="min-h-[42px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        💰 ${p.cash >= totalCashCost ? `Mua Ngay (${totalCashCost}tr)` : `Vay Bù ${missingForCash}tr & Mua`}
+      </button>
     </div>
   `, sig);
 
@@ -367,10 +370,10 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
 
   if (isSeller) {
     openModal(`
-      <div class="space-y-4">
+      <div class="modal-content-scroll space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-            📣 ĐANG CHÀO BÁN KÈO CHO CẢ BÀN
+            📣 ĐANG CHÀO BÁN KÈO
           </span>
           <span id="transfer-countdown-text" class="text-sm font-black text-amber-300">${remSec}s</span>
         </div>
@@ -379,11 +382,11 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
         </div>
         <h2 class="text-lg font-extrabold text-white">${card.title}</h2>
         <p class="text-xs text-slate-300">Phí môi giới bạn đặt: <strong class="text-amber-300">${pa.fee === 0 ? '0 tr (Miễn phí)' : `+${pa.fee} tr`}</strong>. Đang chờ người chơi khác bấm Chốt kèo...</p>
-        <div class="flex justify-end pt-2">
-          <button id="btn-cancel-transfer" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
-            Hủy Chào Bán & Nhường Lượt
-          </button>
-        </div>
+      </div>
+      <div class="modal-sticky-footer">
+        <button id="btn-cancel-transfer" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+          Hủy Chào Bán & Nhường Lượt
+        </button>
       </div>
     `, sig);
     document.getElementById('btn-cancel-transfer').onclick = () => handlers.respondDealTransfer({ decision: 'CANCEL' });
@@ -404,10 +407,10 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
   const deltaCF = +(((card.b_cf || 0) + (card.r_cf || 0) + (card.d_cf || 0)) * (game.yieldBoost || 1)).toFixed(2);
 
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/50">
-          🤝 KÈO CHUYỂN NHƯỢNG TỪ ${pa.sellerAvatar} ${pa.sellerName.toUpperCase()}
+          🤝 KÈO TỪ ${pa.sellerAvatar} ${pa.sellerName.toUpperCase()}
         </span>
         <span id="transfer-countdown-text" class="text-sm font-black text-rose-400">${remSec}s</span>
       </div>
@@ -415,14 +418,14 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
         <div id="transfer-countdown-bar" class="h-full gold-gradient transition-all duration-300" style="width:${Math.min(100, (remSec / 15) * 100)}%"></div>
       </div>
 
-      <h2 class="text-xl font-extrabold text-white">${card.title}</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">${card.title}</h2>
       <p class="text-xs text-slate-200 leading-relaxed">${card.desc}</p>
 
       <div class="grid grid-cols-2 gap-2 p-3 rounded-2xl bg-slate-900/95 border border-amber-500/30 text-xs">
-        <div>Phí môi giới cho ${pa.sellerName}: <strong class="text-amber-300">${pa.fee} tr</strong></div>
-        <div>Dòng tiền kèo: <strong class="text-emerald-400">+${deltaCF} tr/th</strong></div>
-        <div>Tổng tiền mua đứt: <strong class="text-white">${totalCash} tr</strong></div>
-        <div>Tiền mặt bạn có: <strong class="text-sky-300">${me.cash.toFixed(1)} tr</strong></div>
+        <div>Phí môi giới: <strong class="text-amber-300">${pa.fee} tr</strong></div>
+        <div>Dòng tiền: <strong class="text-emerald-400">+${deltaCF} tr/th</strong></div>
+        <div>Mua đứt: <strong class="text-white">${totalCash} tr</strong></div>
+        <div>Bạn có: <strong class="text-sky-300">${me.cash.toFixed(1)} tr</strong></div>
       </div>
 
       ${profRestricted ? `
@@ -430,22 +433,21 @@ function showDealTransferModal(state, me, pa, handlers, sig) {
           ⚠️ Phòng đang tắt "Nhượng chéo nghề" nên chỉ nghề (${card.forProf.join(', ')}) mới chốt được thẻ đặc quyền này!
         </div>
       ` : ''}
-
-      <div class="flex flex-wrap justify-end gap-2 pt-1">
-        <button id="btn-decline-transfer" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
-          Bỏ qua
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-decline-transfer" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+        Bỏ qua
+      </button>
+      ${(!profRestricted && (card.canLoan || isStock)) ? `
+        <button id="btn-claim-loan" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
+          🏦 Thế Chấp (${totalLoan}tr)
         </button>
-        ${(!profRestricted && (card.canLoan || isStock)) ? `
-          <button id="btn-claim-loan" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs shadow-lg">
-            🏦 Chốt Kèo Thế Chấp (${totalLoan} tr)
-          </button>
-        ` : ''}
-        ${!profRestricted ? `
-          <button id="btn-claim-cash" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-            🤝 Chốt Kèo Mua Đứt (${totalCash} tr)
-          </button>
-        ` : ''}
-      </div>
+      ` : ''}
+      ${!profRestricted ? `
+        <button id="btn-claim-cash" class="min-h-[42px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+          🤝 Mua Đứt (${totalCash}tr)
+        </button>
+      ` : ''}
     </div>
   `, sig);
 
@@ -517,14 +519,14 @@ function showDoodadModal(p, card, handlers, sig) {
   }
 
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40">
-        ⚡ THẺ BIẾN CỐ ĐỜI THƯỜNG
+        ⚡ BIẾN CỐ ĐỜI THƯỜNG
       </span>
-      <h2 class="text-xl font-extrabold text-white">${card.title}</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">${card.title}</h2>
       <p class="text-sm text-slate-200 leading-relaxed">${card.desc}</p>
-      <div class="flex flex-wrap justify-end gap-2 pt-2">${buttonsHtml}</div>
     </div>
+    <div class="modal-sticky-footer">${buttonsHtml}</div>
   `, sig);
 
   document.querySelectorAll('[data-dd-choice]').forEach(btn => {
@@ -535,28 +537,28 @@ function showDoodadModal(p, card, handlers, sig) {
 function showTemptationModal(p, card, handlers, sig) {
   const reqShields = getRequiredShields(card.principal);
   openModal(`
-    <div class="space-y-4">
-      <div class="flex items-center justify-between">
+    <div class="modal-content-scroll space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-pink-500/20 text-pink-300 border border-pink-400/40">
-          ✨ Ô CHẠY ĐUA SĨ DIỆN • THẺ CÁM DỖ
+          ✨ CÁM DỖ SĨ DIỆN
         </span>
         <span class="text-xs font-bold text-rose-400">🛡️ Bản Lĩnh: ${p.banLinh}/3</span>
       </div>
-      <h2 class="text-xl font-extrabold text-white">${card.title}</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">${card.title}</h2>
       <p class="text-sm text-slate-200 leading-relaxed">${card.desc}</p>
-      <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300">
+      <div class="desktop-only-el p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-xs text-slate-300">
         Quy tắc Khiên: ≤ 10 tr cần <strong>1 🛡️</strong> | 10–30 tr cần <strong>2 🛡️</strong> | Trên 30 tr cần <strong>3 🛡️</strong>! Thẻ này <strong>${card.principal} tr</strong> → Cần <strong>${reqShields} 🛡️</strong> để từ chối.
       </div>
-      <div class="flex flex-wrap justify-end gap-2 pt-2">
-        ${p.banLinh >= reqShields ? `
-          <button id="btn-tempt-refuse" class="px-5 py-2.5 rounded-xl emerald-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-            🛡️ Tiêu ${reqShields} Khiên để Từ Chối
-          </button>
-        ` : `<span class="text-xs text-rose-400 font-bold self-center mr-2">Không đủ ${reqShields} 🛡️ Khiên (${p.banLinh}/3) — Bắt buộc mua!</span>`}
-        <button id="btn-tempt-accept" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs">
-          Mua Lấy Le (+${card.monthly} tr/tháng)
+    </div>
+    <div class="modal-sticky-footer">
+      ${p.banLinh >= reqShields ? `
+        <button id="btn-tempt-refuse" class="min-h-[42px] px-4 py-2.5 rounded-xl emerald-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+          🛡️ Dùng ${reqShields} Khiên Từ Chối
         </button>
-      </div>
+      ` : `<span class="text-[11px] text-rose-400 font-bold self-center mr-auto">Cần ${reqShields} 🛡️ (${p.banLinh}/3)</span>`}
+      <button id="btn-tempt-accept" class="min-h-[42px] flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs">
+        Mua Lấy Le (+${card.monthly}tr/th)
+      </button>
     </div>
   `, sig);
 
@@ -573,22 +575,22 @@ function showSchoolChoiceModal(game, p, pa, handlers, sig) {
   const privPct = fin.CF > 0 ? Math.round((cfg.privateSchoolAdd / fin.CF) * 100) : 100;
 
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
-        🎒 CON TRÒN 24 THÁNG TUỔI • CHỌN TRƯỜNG ĐI HỌC (${p.profName.toUpperCase()})
+        🎒 CON TRÒN 24 THÁNG • CHỌN TRƯỜNG
       </span>
-      <h2 class="text-xl font-extrabold text-white">Quyết định môi trường học tập cho con</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">Quyết định môi trường học tập cho con</h2>
       <p class="text-sm text-slate-200 leading-relaxed">
-        Bé đã tròn 24 tháng tuổi (Trường tư thục ngốn khoảng <strong>${privPct}%</strong> dòng tiền dư hiện tại của bạn):
+        Trường tư thục ngốn khoảng <strong>${privPct}%</strong> dòng tiền dư hiện tại của bạn:
       </p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-        <button id="btn-school-public" class="min-h-[40px] p-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left transition">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <button id="btn-school-public" class="min-h-[44px] p-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-left transition">
           <div class="font-extrabold text-emerald-400 text-sm">🏫 Trường Công Lập</div>
-          <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.publicSchoolAdd} tr/tháng</strong> (Tổng bé: <strong>${+(baseC + cfg.publicSchoolAdd).toFixed(1)} tr/th</strong>).</div>
+          <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.publicSchoolAdd} tr/th</strong> (Tổng: <strong>${+(baseC + cfg.publicSchoolAdd).toFixed(1)} tr/th</strong>).</div>
         </button>
-        <button id="btn-school-private" class="min-h-[40px] p-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-left transition">
+        <button id="btn-school-private" class="min-h-[44px] p-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-left transition">
           <div class="font-extrabold text-amber-300 text-sm">🌟 Trường Tư Thục / Quốc Tế</div>
-          <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.privateSchoolAdd} tr/tháng</strong> (Tổng bé: <strong>${+(baseC + cfg.privateSchoolAdd).toFixed(1)} tr/th</strong>).</div>
+          <div class="text-xs text-slate-300 mt-1">Học phí <strong>+${cfg.privateSchoolAdd} tr/th</strong> (Tổng: <strong>${+(baseC + cfg.privateSchoolAdd).toFixed(1)} tr/th</strong>).</div>
         </button>
       </div>
     </div>
@@ -622,42 +624,42 @@ function showBankTileModal(game, p, handlers, sig) {
       }).join('');
 
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40">
-          🏦 Ô NGÂN HÀNG • VAY VỐN & TẤT TOÁN NỢ (+1 🛡️ KHIÊN)
+          🏦 NGÂN HÀNG (+1 🛡️ KHI TRẢ NỢ)
         </span>
         <span class="text-xs text-slate-300">Tiền mặt: <strong class="text-amber-300 text-sm">${p.cash.toFixed(1)} tr</strong></span>
       </div>
 
-      <div class="p-3.5 rounded-2xl bg-slate-900/95 border border-amber-500/40 space-y-2.5 text-xs">
+      <div class="p-3 rounded-2xl bg-slate-900/95 border border-amber-500/40 space-y-2 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-1.5">
-          <span class="font-extrabold text-amber-300">1. Vay Ngân Hàng (${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%)</span>
-          <span class="text-rose-300 font-bold">Đang vay: ${curLoanAmt} tr (-${bankLoan ? getDebtMonthlyPayment(p, bankLoan, game) : 0} tr/th)</span>
+          <span class="font-extrabold text-amber-300">1. Vay NH (${(getBankLoanPromoRate(p, game) * 100).toFixed(0)}% → ${(getBankLoanFloatingRate(game) * 100).toFixed(1)}%)</span>
+          <span class="text-rose-300 font-bold">Nợ: ${curLoanAmt}tr (-${bankLoan ? getDebtMonthlyPayment(p, bankLoan, game) : 0}/th)</span>
         </div>
         <div class="grid grid-cols-4 gap-1.5">
-          <button data-bank-borrow="10" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+Vay 10tr</button>
-          <button data-bank-borrow="50" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+Vay 50tr</button>
-          <button data-bank-borrow="100" class="py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+Vay 100tr</button>
-          <button data-bank-borrow="200" class="py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">+Vay 200tr</button>
+          <button data-bank-borrow="10" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+10tr</button>
+          <button data-bank-borrow="50" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+50tr</button>
+          <button data-bank-borrow="100" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">+100tr</button>
+          <button data-bank-borrow="200" class="py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">+200tr</button>
         </div>
         ${curLoanAmt > 0 ? `
           <div class="grid grid-cols-3 gap-1.5 pt-1">
-            <button data-bank-repay="10" class="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold">Trả 10tr</button>
-            <button data-bank-repay="50" class="py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold">Trả 50tr</button>
-            <button data-bank-repay="${curLoanAmt}" class="py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold">Trả Hết (${curLoanAmt}tr)</button>
+            <button data-bank-repay="10" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold">Trả 10tr</button>
+            <button data-bank-repay="50" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 font-bold">Trả 50tr</button>
+            <button data-bank-repay="${curLoanAmt}" class="py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold">Trả Hết</button>
           </div>
         ` : ''}
       </div>
 
       <div class="space-y-2">
-        <div class="text-xs font-extrabold text-slate-300 uppercase">2. Cơ Cấu & Tất Toán Các Khoản Nợ (Trả ≥ 10tr gốc → +1 🛡️ Khiên)</div>
-        <div class="space-y-1.5 max-h-48 overflow-y-auto pr-1">${debtsHtml}</div>
+        <div class="text-xs font-extrabold text-slate-300 uppercase">2. Trả Nợ (≥10tr gốc → +1 🛡️)</div>
+        <div class="space-y-1.5">${debtsHtml}</div>
       </div>
+    </div>
 
-      <div class="flex justify-end pt-1">
-        <button id="btn-bank-close" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">Hoàn tất giao dịch Ngân Hàng</button>
-      </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-bank-close" class="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">Hoàn tất giao dịch Ngân Hàng</button>
     </div>
   `, sig);
 
@@ -712,17 +714,17 @@ function showPawnShopModal(game, p, handlers, sig) {
       `).join('');
 
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
-        🏷️ TIỆM CẦM ĐỒ • NHẬN 60% VỐN RÒNG NGAY LẬP TỨC
+        🏷️ TIỆM CẦM ĐỒ (60% VỐN RÒNG)
       </span>
-      <h2 class="text-xl font-extrabold text-white">Cầm tài sản xoay vốn nhanh</h2>
-      <p class="text-xs text-slate-300">Cầm tài sản nhận ngay 60% vốn ròng bằng tiền mặt. Chuộc lại trong vòng 6 tháng với giá 105%, quá hạn mất đứt.</p>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">Cầm tài sản xoay vốn nhanh</h2>
+      <p class="text-xs text-slate-300">Chuộc lại trong vòng 6 tháng với giá 105%, quá hạn mất đứt.</p>
       <div class="space-y-2"><div class="text-xs font-bold text-slate-400 uppercase">Tài sản có thể cầm</div>${assetsHtml}</div>
       <div class="space-y-2"><div class="text-xs font-bold text-slate-400 uppercase">Đang cầm cố</div>${redeemHtml}</div>
-      <div class="flex justify-end pt-2">
-        <button id="btn-pawn-close" class="px-5 py-2 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs">Rời Tiệm Cầm Đồ</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-pawn-close" class="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs">Rời Tiệm Cầm Đồ</button>
     </div>
   `, sig);
 
@@ -738,19 +740,19 @@ function showPawnShopModal(game, p, handlers, sig) {
 function showCafeHemModal(pa, handlers, sig) {
   const realCard = pa.rumorCard || { title: 'Chưa có tin mới', desc: '' };
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-amber-600/20 text-amber-300 border border-amber-500/40">
-        ☕ Ô CÀ PHÊ HẺM • TIN ĐỒN MẬT (CHÍNH XÁC 70%)
+        ☕ CÀ PHÊ HẺM • TIN ĐỒN (70%)
       </span>
-      <h2 class="text-xl font-extrabold text-white">Rỉ tai bên ly cà phê sữa đá...</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">Rỉ tai bên ly cà phê sữa đá...</h2>
       <div class="p-4 rounded-2xl bg-slate-900/90 border border-amber-500/30 space-y-2">
         <div class="text-xs text-amber-400 font-bold uppercase">${pa.isWave ? 'Dự báo Sóng Thị Trường sắp tới:' : 'Tin đồn Cơ Hội Lớn sắp mở bán:'}</div>
         <div class="text-base font-extrabold text-white">“${realCard.title}”</div>
         <div class="text-xs text-slate-300">${realCard.desc}</div>
       </div>
-      <div class="flex justify-end">
-        <button id="btn-cafe-close" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Cảm ơn bác chủ quán</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-cafe-close" class="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Cảm ơn bác chủ quán</button>
     </div>
   `, sig);
   document.getElementById('btn-cafe-close').onclick = () => handlers.resolveAction({ decision: 'CLOSE' });
@@ -758,14 +760,14 @@ function showCafeHemModal(pa, handlers, sig) {
 
 function showSimpleAckModal(pa, handlers, sig) {
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full border ${pa.badgeColor || 'bg-amber-500/20 text-amber-300 border-amber-400/40'}">${pa.badge}</span>
-      <h2 class="text-xl font-extrabold text-white">${pa.title}</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">${pa.title}</h2>
       <p class="text-sm text-slate-200 leading-relaxed">${pa.desc}</p>
       ${pa.subNote ? `<div class="p-3 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-amber-300 font-medium">${pa.subNote}</div>` : ''}
-      <div class="pt-2 flex justify-end">
-        <button id="btn-simple-ack" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-sm shadow-lg">${pa.btnText || 'Đóng'}</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-simple-ack" class="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-sm shadow-lg">${pa.btnText || 'Đóng'}</button>
     </div>
   `, sig);
   document.getElementById('btn-simple-ack').onclick = () => handlers.resolveAction({ decision: 'CLOSE' });
@@ -774,30 +776,30 @@ function showSimpleAckModal(pa, handlers, sig) {
 function showFastTrackEscapeModal(game, pa, handlers, sig) {
   const targetDelta = game.fastTrackWinDelta || 50;
   openModal(`
-    <div class="space-y-4 text-center">
+    <div class="modal-content-scroll space-y-3 text-center">
       <div class="text-4xl">🚀</div>
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/50">
-        🏆 CHẠM VẠCH 100% • THOÁT KHỎI RAT RACE NGAY LẬP TỨC!
+        🏆 THOÁT KHỎI RAT RACE!
       </span>
-      <h2 class="text-2xl font-extrabold text-white">Chào Mừng Lên Đường Cao Tốc Tự Do!</h2>
+      <h2 class="text-xl sm:text-2xl font-extrabold text-white">Chào Mừng Lên Đường Cao Tốc Tự Do!</h2>
       <p class="text-xs text-slate-200 leading-relaxed">
-        Thu nhập thụ động đã chạm ngưỡng <strong>100% Chi phí (${pa.entryFastTrackP} tr/tháng)</strong>! Bạn được bay thẳng ra Vòng Ngoài (24 ô Đường Cao Tốc Tự Do)!
+        Thu nhập thụ động đã chạm <strong>100% Chi phí (${pa.entryFastTrackP} tr/tháng)</strong>! Bạn bay thẳng ra Vòng Ngoài (24 ô Cao Tốc)!
       </p>
       <div class="grid grid-cols-2 gap-2.5 p-3 rounded-2xl bg-slate-900/95 border border-amber-500/40 text-xs text-left">
         <div class="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
-          <div class="text-slate-400">Vốn khởi điểm Cao Tốc (100 × P)</div>
+          <div class="text-slate-400">Vốn Cao Tốc (100 × P)</div>
           <div class="text-base font-extrabold text-amber-300">${pa.cash} tr</div>
         </div>
         <div class="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-          <div class="text-slate-400">Mục tiêu Chiến thắng</div>
-          <div class="text-xs font-extrabold text-emerald-300 mt-0.5">Mua Giấc Mơ hoặc tăng P thêm +${targetDelta} tr/th</div>
+          <div class="text-slate-400">Mục tiêu thắng</div>
+          <div class="text-xs font-extrabold text-emerald-300 mt-0.5">Mua Giấc Mơ / +${targetDelta} tr P</div>
         </div>
       </div>
-      <div class="pt-2 flex justify-center">
-        <button id="btn-ft-escape-ack" class="px-6 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-          🌟 Bắt Đầu Chinh Phục Đường Cao Tốc Tự Do!
-        </button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer justify-center">
+      <button id="btn-ft-escape-ack" class="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        🌟 Bắt Đầu Chinh Phục Đường Cao Tốc!
+      </button>
     </div>
   `, sig);
   document.getElementById('btn-ft-escape-ack').onclick = () => handlers.resolveAction({ decision: 'CLOSE' });
@@ -805,14 +807,14 @@ function showFastTrackEscapeModal(game, pa, handlers, sig) {
 
 function showUnderwaterBankruptcyModal(pa, handlers, sig) {
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-1.5">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/50">
-          💥 TUYÊN BỐ PHÁ SẢN • TÌNH THẾ UNDERWATER
+          💥 PHÁ SẢN • UNDERWATER
         </span>
-        <span class="text-xs font-bold text-slate-400">Phá sản lần #${pa.bankruptCount}</span>
+        <span class="text-xs font-bold text-slate-400">Lần #${pa.bankruptCount}</span>
       </div>
-      <h2 class="text-xl font-extrabold text-rose-400">Mất Khả Năng Thanh Toán Dù Đã Cày Thêm Nghề Tay Trái!</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-rose-400">Mất Khả Năng Thanh Toán!</h2>
       <div class="grid grid-cols-2 gap-2.5 p-3 rounded-2xl bg-slate-900/95 border border-rose-500/30 text-xs">
         <div class="p-2 rounded-xl bg-rose-950/30 border border-rose-500/20">
           <div class="text-[11px] text-rose-300 font-bold">Trước Phá Sản</div>
@@ -821,15 +823,15 @@ function showUnderwaterBankruptcyModal(pa, handlers, sig) {
         </div>
         <div class="p-2 rounded-xl bg-emerald-950/30 border border-emerald-500/20">
           <div class="text-[11px] text-emerald-300 font-bold">Sau Tái Cơ Cấu</div>
-          <div class="mt-1 text-slate-300">Tịch biên: <strong class="text-amber-300">${pa.seizedCount} tài sản</strong> & mất <strong>3 lượt</strong></div>
+          <div class="mt-1 text-slate-300">Tịch biên: <strong class="text-amber-300">${pa.seizedCount} tài sản</strong> & nghỉ <strong>3 lượt</strong></div>
           <div class="text-slate-300">CF mới: <strong class="text-emerald-400">+${pa.finAfter.CF} tr/th</strong></div>
         </div>
       </div>
-      <div class="flex justify-end pt-2">
-        <button id="btn-bankrupt-ack" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-          🔄 Chấp Nhận Tái Cơ Cấu Nợ & Làm Lại (Nghỉ 3 lượt)
-        </button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-bankrupt-ack" class="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        🔄 Tái Cơ Cấu Nợ & Làm Lại
+      </button>
     </div>
   `, sig);
   document.getElementById('btn-bankrupt-ack').onclick = () => handlers.resolveAction({ decision: 'CLOSE' });
@@ -840,22 +842,22 @@ function showFastTrackPurchaseModal(game, p, pa, handlers, sig) {
   const effCost = pa.effCost;
   const cfAdd = pa.isDream ? 0 : +(tile.cf * (game.yieldBoost || 1)).toFixed(1);
   openModal(`
-    <div class="space-y-4">
+    <div class="modal-content-scroll space-y-3">
       <span class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
-        ${pa.isDream ? '🌟 CHINH PHỤC GIẤC MƠ VIỆT' : '🚢 ĐẦU TƯ LỚN • ĐƯỜNG CAO TỐC TỰ DO'}
+        ${pa.isDream ? '🌟 GIẤC MƠ VIỆT' : '🚢 ĐẦU TƯ CAO TỐC'}
       </span>
-      <h2 class="text-xl font-extrabold text-white">${tile.icon} ${tile.name}</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">${tile.icon} ${tile.name}</h2>
       <p class="text-sm text-slate-200 leading-relaxed">${tile.desc}</p>
       <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs flex flex-wrap justify-between gap-1.5">
-        <span>Vốn yêu cầu: <strong class="text-amber-300">${effCost} tr</strong> ${!pa.isDream ? `(Dòng tiền: +${cfAdd} tr/th)` : ''}</span>
-        <span>Tiền mặt hiện có: <strong class="text-emerald-400">${p.cash} tr</strong></span>
+        <span>Vốn: <strong class="text-amber-300">${effCost} tr</strong> ${!pa.isDream ? `(CF: +${cfAdd} tr/th)` : ''}</span>
+        <span>Bạn có: <strong class="text-emerald-400">${p.cash} tr</strong></span>
       </div>
-      <div class="flex flex-wrap justify-end gap-2 pt-2">
-        <button id="btn-ft-skip" class="min-h-[40px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Bỏ qua</button>
-        <button id="btn-ft-buy" class="min-h-[40px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
-          ${pa.isDream ? '🏆 MUA GIẤC MƠ & CHIẾN THẮNG!' : `Đầu tư ngay (-${effCost} tr)`}
-        </button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-ft-skip" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">Bỏ qua</button>
+      <button id="btn-ft-buy" class="min-h-[42px] flex-1 sm:flex-none px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">
+        ${pa.isDream ? '🏆 MUA GIẤC MƠ!' : `Đầu tư (-${effCost}tr)`}
+      </button>
     </div>
   `, sig);
   document.getElementById('btn-ft-skip').onclick = () => handlers.resolveAction({ decision: 'SKIP' });
@@ -889,7 +891,7 @@ function showVictoryModal(state, handlers, sig) {
   }).join('');
 
   openModal(`
-    <div class="space-y-4 text-center">
+    <div class="modal-content-scroll space-y-3 text-center">
       <div class="text-4xl">🏆</div>
       <h2 class="text-2xl font-extrabold text-amber-400">KẾT THÚC VÁN ĐẤU!</h2>
       <p class="text-sm text-white font-bold">${winner.avatar} ${winner.name} chiến thắng!</p>
@@ -898,11 +900,11 @@ function showVictoryModal(state, handlers, sig) {
         <div class="text-xs font-bold text-slate-400 uppercase">Bảng Xếp Hạng Điểm Tự Do (NW + 24 × P)</div>
         ${rows}
       </div>
-      <div class="pt-3 flex justify-center gap-2.5 flex-wrap">
-        <button id="btn-vic-close" class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Xem lại bàn cờ</button>
-        <button id="btn-vic-leave" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-200 font-bold text-xs">🏠 Rời Phòng</button>
-        ${isHost ? `<button id="btn-vic-rematch" class="px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">🔄 Chơi Lại Phòng Này</button>` : ''}
-      </div>
+    </div>
+    <div class="modal-sticky-footer justify-center">
+      <button id="btn-vic-close" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold text-xs">Xem lại bàn cờ</button>
+      <button id="btn-vic-leave" class="min-h-[42px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-500/20 text-slate-200 font-bold text-xs">🏠 Rời Phòng</button>
+      ${isHost ? `<button id="btn-vic-rematch" class="min-h-[42px] px-5 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">🔄 Chơi Lại</button>` : ''}
     </div>
   `, sig);
 
@@ -914,40 +916,40 @@ function showVictoryModal(state, handlers, sig) {
 
 export function openNewbieTutorialModal() {
   openModal(`
-    <div class="space-y-4 text-xs text-slate-200">
+    <div class="modal-content-scroll space-y-3 text-xs text-slate-200">
       <div class="flex items-center justify-between">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/50">
-          🎓 CẨM NANG TÂN THỦ 30 GIÂY
+          🎓 LUẬT CHƠI 30 GIÂY
         </span>
-        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold">✕</button>
+        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
       </div>
-      <h2 class="text-xl font-extrabold text-white">Hiểu Ngay Luật Chơi Chỉ Trong 3 Bước!</h2>
+      <h2 class="text-lg sm:text-xl font-extrabold text-white">Hiểu Ngay Luật Chơi Chỉ Trong 3 Bước!</h2>
       <div class="grid grid-cols-1 gap-2.5">
         <div class="p-3 rounded-2xl bg-slate-900/95 border border-amber-500/40 flex items-start gap-3">
           <div class="w-8 h-8 rounded-xl gold-gradient text-slate-950 font-black text-base flex items-center justify-center shrink-0">1</div>
           <div>
-            <div class="font-extrabold text-amber-300 text-sm">🎲 Bấm "TUNG XÚC XẮC" để đi làm & nhận lương</div>
-            <div class="text-slate-300 mt-0.5 leading-relaxed">Mỗi lần đi qua ô <strong>💰 Ngày Lãnh Lương</strong> (9 ô) = 1 tháng. Nếu rao bán kèo không đủ vốn, bạn có thể bấm <strong>🤝 Chào Bán Kèo</strong> để thu phí môi giới từ bạn chơi!</div>
+            <div class="font-extrabold text-amber-300 text-sm">🎲 Tung xúc xắc đi làm & nhận lương</div>
+            <div class="text-slate-300 mt-0.5 leading-relaxed">Mỗi lần qua ô <strong>💰 Ngày Lãnh Lương</strong> (9 ô) = 1 tháng. Thiếu vốn mua kèo? Bạn có thể rao bán lại thu phí môi giới!</div>
           </div>
         </div>
         <div class="p-3 rounded-2xl bg-slate-900/95 border border-emerald-500/40 flex items-start gap-3">
           <div class="w-8 h-8 rounded-xl emerald-gradient text-slate-950 font-black text-base flex items-center justify-center shrink-0">2</div>
           <div>
-            <div class="font-extrabold text-emerald-300 text-sm">🌱 Mua Tài Sản (+tr/th) & Trả Nợ Lãi Cao</div>
-            <div class="text-slate-300 mt-0.5 leading-relaxed">Mua tài sản tạo dòng tiền thụ động hoặc trả bớt từ 10 tr nợ gốc (nhận thêm <strong>+1 🛡️ Khiên</strong>) để giảm chi phí C.</div>
+            <div class="font-extrabold text-emerald-300 text-sm">🌱 Mua Tài Sản & Trả Nợ Lãi Cao</div>
+            <div class="text-slate-300 mt-0.5 leading-relaxed">Mua tài sản tạo thu nhập thụ động hoặc trả bớt từ 10tr nợ gốc (nhận <strong>+1 🛡️ Khiên</strong>).</div>
           </div>
         </div>
         <div class="p-3 rounded-2xl bg-slate-900/95 border border-sky-500/40 flex items-start gap-3">
           <div class="w-8 h-8 rounded-xl bg-sky-400 text-slate-950 font-black text-base flex items-center justify-center shrink-0">3</div>
           <div>
-            <div class="font-extrabold text-sky-300 text-sm">🚀 Chạm Vạch 100% → Bay Ra Đường Cao Tốc Tự Do!</div>
-            <div class="text-slate-300 mt-0.5 leading-relaxed">Khi <strong>P ≥ C (100%)</strong>, bạn lập tức thoát Rat Race lên Vòng Ngoài để mua Giấc Mơ hoặc tăng P thêm +50 tr/th (+30 ở Ván Nhanh)!</div>
+            <div class="font-extrabold text-sky-300 text-sm">🚀 Chạm 100% → Bay Lên Cao Tốc!</div>
+            <div class="text-slate-300 mt-0.5 leading-relaxed">Khi <strong>Thu nhập thụ động ≥ Chi phí</strong>, bạn bay thẳng lên Vòng Ngoài để mua Giấc Mơ & chiến thắng!</div>
           </div>
         </div>
       </div>
-      <div class="flex justify-end pt-1">
-        <button id="btn-local-modal-ok" class="px-6 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">👍 Đã Hiểu!</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-local-modal-ok" class="w-full sm:w-auto min-h-[42px] px-6 py-2.5 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs shadow-lg">👍 Đã Hiểu!</button>
     </div>
   `, 'LOCAL_TUTORIAL');
   document.getElementById('btn-local-modal-close').onclick = closeModal;
@@ -956,12 +958,12 @@ export function openNewbieTutorialModal() {
 
 export function openRulesModal() {
   openModal(`
-    <div class="space-y-3 text-xs text-slate-200">
+    <div class="modal-content-scroll space-y-3 text-xs text-slate-200">
       <div class="flex items-center justify-between">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">
-          📖 TÀI LIỆU THIẾT KẾ GAME (GDD v1.0)
+          📖 TÀI LIỆU LUẬT CHƠI (GDD v1.0)
         </span>
-        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold">✕</button>
+        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
       </div>
       <h2 class="text-lg font-extrabold text-white">5 Trụ Cột Online & Thuần Việt</h2>
       <ul class="space-y-2 list-disc pl-4 leading-relaxed">
@@ -969,11 +971,11 @@ export function openRulesModal() {
         <li><strong>Chào Bán Kèo Online (Môi giới 15s):</strong> Không đủ vốn mua Cơ Hội? Rao bán ngay cho bạn chơi cùng bàn để thu phí môi giới ≤ 30% vốn kèo!</li>
         <li><strong>Khiên Bản Lĩnh (🛡️ tối đa 3/3):</strong> Hóa giải tốn 1🛡️ (≤10tr), 2🛡️ (10–30tr), 3🛡️ (&gt;30tr). Nhận +1🛡️ khi qua Payday, tất toán nợ, hoặc trả bớt từ 10tr gốc.</li>
         <li><strong>Lãi suất Ưu đãi → Thả nổi:</strong> 1–2 lần vay đầu hưởng 8%–10% trong 2 lần xúc xắc, sau đó chuyển sang lãi thả nổi 13%–14%.</li>
-        <li><strong>Chu kỳ Vĩ Mô 4 Pha (Bơm → Nóng → Hút → Lạnh):</strong> Tác động trực tiếp LI, CK, GI, Lạm phát M<sub>π</sub> và Lãi vay λ cho toàn bàn.</li>
+        <li><strong>Chu kỳ Vĩ Mô 4 Pha (Bơm → Nóng → Hút → Lạnh):</strong> Tác động trực tiếp LI, CK, GI, Lạm phát và Lãi vay cho toàn bàn.</li>
       </ul>
-      <div class="flex justify-end pt-2">
-        <button id="btn-local-modal-ok" class="px-5 py-2 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Đóng</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer">
+      <button id="btn-local-modal-ok" class="w-full sm:w-auto min-h-[42px] px-5 py-2 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Đóng</button>
     </div>
   `, 'LOCAL_RULES');
   document.getElementById('btn-local-modal-close').onclick = closeModal;
@@ -1063,12 +1065,12 @@ export function openMonteCarloModal() {
   `).join('');
 
   openModal(`
-    <div class="space-y-3.5">
+    <div class="modal-content-scroll space-y-3">
       <div class="flex items-center justify-between">
         <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
-          📊 KIỂM THỬ CÂN BẰNG AI (MONTE CARLO)
+          📊 KIỂM THỬ CÂN BẰNG AI
         </span>
-        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold">✕</button>
+        <button id="btn-local-modal-close" class="text-slate-400 hover:text-white text-sm font-bold px-2 py-1">✕</button>
       </div>
       <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/70">
         <table class="w-full text-left border-collapse">
@@ -1084,10 +1086,10 @@ export function openMonteCarloModal() {
           <tbody>${rowsHtml}</tbody>
         </table>
       </div>
-      <div class="flex justify-between items-center pt-1">
-        <button id="btn-rerun-mc" class="px-4 py-2 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold text-xs">🔄 Chạy lại</button>
-        <button id="btn-local-modal-ok" class="px-5 py-2 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Đóng</button>
-      </div>
+    </div>
+    <div class="modal-sticky-footer justify-between">
+      <button id="btn-rerun-mc" class="min-h-[40px] px-4 py-2 rounded-xl bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold text-xs">🔄 Chạy lại</button>
+      <button id="btn-local-modal-ok" class="min-h-[40px] px-5 py-2 rounded-xl gold-gradient text-slate-950 font-extrabold text-xs">Đóng</button>
     </div>
   `, 'LOCAL_MONTE_CARLO');
   document.getElementById('btn-local-modal-close').onclick = closeModal;

@@ -4,7 +4,7 @@ import {
   playStepPathAnimation,
   spawn3DEmojiReaction,
   setCameraMode,
-  cycleCameraMode,
+  toggleMobileCameraMode,
   toggleUltraHD,
   setGraphicsPreset,
   setPerfCallback
@@ -21,6 +21,7 @@ import {
   closeModal
 } from './modals.js';
 import {
+  isMobileLayout,
   updateLayoutMode,
   syncHudAndSidebarPositions,
   toggleTopHud,
@@ -37,6 +38,7 @@ import {
   appendChatMessage,
   renderChatHistory,
   initMobileSheets,
+  openMobileSheet,
   toggleMobileSheet,
   closeMobileSheet,
   toggleMobileMacroPopover,
@@ -173,8 +175,8 @@ function setGameSpeed(spd) {
   document.querySelectorAll('[data-m-spd]').forEach(btn => {
     const k = Number(btn.getAttribute('data-m-spd'));
     btn.className = k === spd
-      ? 'py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 shadow transition'
-      : 'py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
+      ? 'flex-1 py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-slate-950 shadow transition'
+      : 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition';
   });
 }
 
@@ -489,7 +491,11 @@ socket.on('game:move_animation', (anim) => {
   }
 
   playTone(620, 0.14, 'triangle');
-  playStepPathAnimation(anim, getStepDelay(state.gameSpeed), () => {
+  const rawStepDelay = getStepDelay(state.gameSpeed);
+  const stepDelay = (isMobileLayout() && anim.playerId !== state.myPlayerId)
+    ? Math.min(rawStepDelay, 75)
+    : rawStepDelay;
+  playStepPathAnimation(anim, stepDelay, () => {
     state.isAnimatingMove = false;
     renderEverything();
   });
@@ -553,7 +559,8 @@ window.addEventListener('load', () => {
   }
   updateLayoutMode();
   init3DScene();
-  setGameSpeed(1);
+  setCameraMode(isMobileLayout() ? 'follow' : 'iso');
+  setGameSpeed(isMobileLayout() ? 2 : 1);
   initChatUI(handlers);
   initMobileSheets();
   syncFpsButtonUI();
@@ -619,18 +626,23 @@ window.addEventListener('load', () => {
     document.getElementById('cam-' + mode)?.addEventListener('click', () => setCameraMode(mode));
   });
 
-  // Mobile Bottom Bar & Quick FABs
+  // Mobile Bottom Bar, Top Settings & Sub-tabs
   document.getElementById('m-nav-ledger')?.addEventListener('click', () => toggleMobileSheet('ledger'));
   document.getElementById('m-nav-board')?.addEventListener('click', () => toggleMobileSheet('board'));
-  document.getElementById('m-nav-chat')?.addEventListener('click', () => toggleMobileSheet('chat'));
-  document.getElementById('m-nav-menu')?.addEventListener('click', () => toggleMobileSheet('menu'));
+  document.getElementById('m-btn-settings')?.addEventListener('click', () => toggleMobileSheet('menu'));
   document.getElementById('m-btn-roll-dice')?.addEventListener('click', handlers.rollDice);
   document.getElementById('m-btn-macro-popover')?.addEventListener('click', toggleMobileMacroPopover);
+  document.getElementById('m-hud-center-tap')?.addEventListener('click', toggleMobileMacroPopover);
+
+  document.querySelectorAll('[data-board-subtab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.getAttribute('data-board-subtab');
+      openMobileSheet(target === 'chat' ? 'chat' : 'board');
+    });
+  });
 
   document.getElementById('m-quick-cam-btn')?.addEventListener('click', () => {
-    const next = cycleCameraMode();
-    const names = { iso: '🎥 Camera: Toàn Cảnh', follow: '🏃 Camera: Theo Chân', top: '🗺️ Camera: Bản Đồ' };
-    showGameToast(names[next] || 'Đổi góc nhìn', 'amber');
+    toggleMobileCameraMode();
   });
   document.getElementById('m-quick-audio-btn')?.addEventListener('click', () => {
     syncAudioButtons(toggleAudio());

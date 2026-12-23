@@ -116,7 +116,7 @@ input, textarea, select { user-select: text; }
 
 body.mobile-ui #hud-fps-badge {
   bottom: auto;
-  top: calc(108px + var(--safe-top));
+  top: calc(66px + var(--safe-top));
   left: calc(8px + var(--safe-left));
 }
 
@@ -202,24 +202,66 @@ body.mobile-ui #waiting-room-overlay {
 }
 
 body.mobile-ui #modal-card {
-  padding-bottom: calc(16px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  padding: 0 !important;
+  overflow: hidden;
+  max-height: 84dvh;
+}
+
+body.mobile-ui #modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-content-scroll {
+  padding: 0;
+  overflow: visible;
+}
+
+.modal-sticky-footer {
+  padding-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+body.mobile-ui .modal-content-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 16px 12px;
+}
+
+body.mobile-ui .modal-sticky-footer {
+  flex-shrink: 0;
+  background: #0f172a;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 10px 14px calc(12px + var(--safe-bottom));
+}
+
+details.m-collapse summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+details.m-collapse summary::-webkit-details-marker {
+  display: none;
 }
 
 body.mobile-ui #mobile-top-hud {
   padding: calc(6px + var(--safe-top)) calc(8px + var(--safe-right)) 6px calc(8px + var(--safe-left));
 }
 
-body.mobile-ui #mobile-quick-fabs {
-  top: calc(108px + var(--safe-top));
-  right: calc(8px + var(--safe-right));
-}
-
 body.mobile-ui #mobile-bottom-bar {
-  padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(8px + var(--safe-left));
+  padding: 6px calc(10px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left));
 }
 
 body.mobile-ui #banner-toast-container .banner-toast {
-  top: calc(108px + var(--safe-top));
+  top: calc(68px + var(--safe-top));
   max-width: 92vw;
   pointer-events: none;
 }
@@ -312,25 +354,8 @@ body.mobile-ui .m-nav-btn.m-nav-active {
 /* Landscape low-height phone tuning */
 @media (max-height: 500px) {
   body.mobile-ui #mobile-top-hud-inner {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
     padding-top: 4px;
     padding-bottom: 4px;
-  }
-
-  body.mobile-ui #mobile-top-metrics-row {
-    width: auto;
-    flex: 1.25;
-  }
-
-  body.mobile-ui #mobile-top-metrics-row > div {
-    padding: 3px 6px;
-  }
-
-  body.mobile-ui #mobile-quick-fabs {
-    top: calc(56px + var(--safe-top));
-    flex-direction: row;
   }
 
   body.mobile-ui #mobile-bottom-bar {
@@ -339,22 +364,11 @@ body.mobile-ui .m-nav-btn.m-nav-active {
   }
 
   body.mobile-ui #m-btn-roll-dice {
-    height: 42px;
-    min-width: 100px;
-    padding-left: 10px;
-    padding-right: 10px;
+    height: 44px;
+    min-width: 156px;
   }
 
-  body.mobile-ui #m-dice-box {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
-  }
-
-  body.mobile-ui #banner-toast-container .banner-toast {
-    top: calc(56px + var(--safe-top));
-  }
-
+  body.mobile-ui #banner-toast-container .banner-toast,
   body.mobile-ui #hud-fps-badge {
     top: calc(56px + var(--safe-top));
   }

@@ -77,7 +77,7 @@ let cameraAngle = Math.PI / 4;
 let targetCameraAngle = Math.PI / 4;
 let cameraZoom = 1.0;
 let targetCameraZoom = 1.0;
-let cameraMode = 'iso';
+let cameraMode = (window.__VXDT_FORCE_MOBILE__ || window.innerWidth < 1024) ? 'follow' : 'iso';
 
 let currentPreset = initialGpuCfg.preset;
 let currentAtlasSize = GRAPHICS_PRESETS[currentPreset].atlasSize;
@@ -1220,11 +1220,15 @@ export function setCameraMode(mode) {
   });
   const quickBtn = document.getElementById('m-quick-cam-btn');
   if (quickBtn) {
-    const icons = { iso: '🎥', follow: '🏃', top: '🗺️' };
-    const titles = { iso: 'Camera: Toàn Cảnh', follow: 'Camera: Theo Chân', top: 'Camera: Bản Đồ' };
-    quickBtn.textContent = icons[mode] || '🎥';
-    quickBtn.title = titles[mode] || 'Đổi góc nhìn Camera';
+    quickBtn.textContent = mode === 'follow' ? '🗺️ Toàn bàn' : '🏃 Theo chân';
+    quickBtn.title = mode === 'follow' ? 'Chuyển góc Toàn bàn' : 'Chuyển góc Theo chân';
   }
+}
+
+export function toggleMobileCameraMode() {
+  const next = cameraMode === 'follow' ? 'iso' : 'follow';
+  setCameraMode(next);
+  return next;
 }
 
 export function cycleCameraMode() {
@@ -1308,7 +1312,7 @@ function animate3D(now) {
     ? Math.min(2.3, Math.max(1.0, (22 / tanHalfH) / 45.8))
     : ((window.innerHeight || 800) < 460 ? 1.12 : 1.0);
 
-  if (cameraMode === 'iso') {
+  if (cameraMode === 'iso' || (cameraMode === 'follow' && !playerTokens3D[latestCurrentIdx])) {
     const dist = 37 * isoBoost * cameraZoom;
     const height = 28 * isoBoost * cameraZoom;
     camera.position.x = Math.cos(cameraAngle) * dist;
@@ -1323,9 +1327,11 @@ function animate3D(now) {
     const curTok = playerTokens3D[latestCurrentIdx];
     const targetX = curTok.position.x;
     const targetZ = curTok.position.z;
-    const followBoost = Math.min(1.5, Math.max(1.0, isoBoost * 0.68));
-    const radius = 14 * followBoost * cameraZoom;
-    const height = 12 * followBoost * cameraZoom;
+    const followBoost = aspect < 1
+      ? Math.min(1.42, Math.max(1.0, isoBoost * 0.62))
+      : Math.min(1.5, Math.max(1.0, isoBoost * 0.68));
+    const radius = (aspect < 1 ? 13.5 : 14) * followBoost * cameraZoom;
+    const height = (aspect < 1 ? 12.5 : 12) * followBoost * cameraZoom;
     const followAlpha = 1 - Math.exp(-6 * dt);
     camera.position.x += (targetX + Math.cos(cameraAngle) * radius - camera.position.x) * followAlpha;
     camera.position.z += (targetZ + Math.sin(cameraAngle) * radius - camera.position.z) * followAlpha;
